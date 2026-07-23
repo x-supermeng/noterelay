@@ -148,6 +148,11 @@
 .noterelay-about-brand { display: flex; flex-direction: column; align-items: center; text-align: center; }
 .noterelay-about-brand .noterelay-brand-mark { margin-bottom: 12px; }
 .noterelay-about-description { margin: 20px 0; color: var(--text-muted); line-height: 1.7; }
+.noterelay-about-qrcodes { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin: 18px 0; }
+.noterelay-about-qr-card { display: flex; min-width: 0; padding: 14px; border: 1px solid var(--background-modifier-border); border-radius: 12px; background: var(--background-secondary); align-items: center; flex-direction: column; text-align: center; }
+.noterelay-about-qr-card strong { margin-bottom: 10px; color: var(--text-normal); }
+.noterelay-about-qr-card img { display: block; width: min(180px,100%); aspect-ratio: 1; border-radius: 8px; background: #fff; object-fit: contain; }
+.noterelay-about-qr-card span { margin-top: 9px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .noterelay-about-badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .noterelay-about-badges span { padding: 4px 9px; border: 1px solid var(--background-modifier-border); border-radius: 999px; background: var(--background-secondary); color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .noterelay-background-modal { min-width: min(520px,80vw); }
@@ -161,4 +166,5 @@
 @media (max-width: 420px) {
   .noterelay-configuration { grid-template-columns: 1fr; }
   .noterelay-stage { padding: 12px; }
+  .noterelay-about-qrcodes { grid-template-columns: 1fr; }
 }

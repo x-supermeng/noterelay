@@ -205,4 +205,4 @@ MIT 许可的第三方部分仍保留其原始 MIT 版权声明；详见 [THIRD_
 
 ### 公众号：
 
-![公众号二维码](https://blog-oss.x-qu.com/blog/20260723181218073.png)
+<img src="assets/wechat-official-account.png" alt="超级猛微信公众号二维码" width="720">

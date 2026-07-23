@@ -44,15 +44,33 @@ export class AboutModal extends Modal {
     const mark = brand.createDiv({ cls: "noterelay-brand-mark" });
     setIcon(mark, "send");
     brand.createEl("h2", { text: "NoteRelay · 文递" });
-    brand.createEl("p", { text: "为 Obsidian 内容创作者设计的多平台排版与复制工具。" });
+    brand.createEl("p", { text: "由超级猛（x-supermeng）发起的 Obsidian 多平台内容排版插件。" });
 
     const description = this.contentEl.createDiv({ cls: "noterelay-about-description" });
-    description.createEl("p", { text: "把同一篇 Markdown 笔记转换为适合公众号、小红书和 X 的内容形式，同时保留发布前的人工检查。" });
-    description.createEl("p", { text: "当前为开源开发版本。作者头像、介绍、二维码和项目链接可在确定发布资料后补充。" });
+    description.createEl("p", { text: "我习惯在 Obsidian 中完成写作，也希望一次创作能够更轻松地抵达不同平台。NoteRelay 因此诞生：把同一篇 Markdown 笔记分别整理成适合微信公众号、小红书和 X 的内容形式。" });
+    description.createEl("p", { text: "它只负责排版、预览、复制与导出，不登录平台、不保存发布凭据，也不会替你自动发送。内容最终如何呈现，始终由创作者自己检查和决定。" });
+    description.createEl("p", { text: "项目以 AGPL-3.0-or-later 协议开源。欢迎使用、反馈和参与改进，也欢迎在 GitHub 关注 x-supermeng/noterelay。" });
+
+    const qrcodes = this.contentEl.createDiv({ cls: "noterelay-about-qrcodes" });
+    this.createQrCode(qrcodes, "个人微信", "扫码添加作者微信", "https://blog-oss.x-qu.com/blog/20260723181509936.png");
+    this.createQrCode(qrcodes, "微信公众号", "扫码关注公众号", "https://blog-oss.x-qu.com/blog/20260723181218073.png");
 
     const badges = this.contentEl.createDiv({ cls: "noterelay-about-badges" });
-    badges.createSpan({ text: "Open Source" });
-    badges.createSpan({ text: "MIT License" });
-    badges.createSpan({ text: "Obsidian Desktop" });
+    badges.createSpan({ text: "超级猛出品" });
+    badges.createSpan({ text: "AGPL-3.0-or-later" });
+    badges.createSpan({ text: "公众号 · 小红书 · X" });
+  }
+
+  private createQrCode(container: HTMLElement, title: string, description: string, imageUrl: string): void {
+    const card = container.createDiv({ cls: "noterelay-about-qr-card" });
+    card.createEl("strong", { text: title });
+    card.createEl("img", {
+      attr: {
+        src: imageUrl,
+        alt: `${title}二维码`,
+        loading: "lazy"
+      }
+    });
+    card.createEl("span", { text: description });
   }
 }
