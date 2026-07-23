@@ -1,0 +1,94 @@
+name: Build and release
+
+on:
+  push:
+    tags:
+      - "*.*.*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build Obsidian plugin release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify release version
+        shell: bash
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME}"
+          MANIFEST_VERSION="$(node -p "require('./manifest.json').version")"
+          PACKAGE_VERSION="$(node -p "require('./package.json').version")"
+
+          if [[ ! "$TAG_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Tag must be a semantic version such as 0.1.0"
+            exit 1
+          fi
+
+          if [[ "$TAG_VERSION" != "$MANIFEST_VERSION" ]]; then
+            echo "::error::Tag $TAG_VERSION does not match manifest.json $MANIFEST_VERSION"
+            exit 1
+          fi
+
+          if [[ "$TAG_VERSION" != "$PACKAGE_VERSION" ]]; then
+            echo "::error::Tag $TAG_VERSION does not match package.json $PACKAGE_VERSION"
+            exit 1
+          fi
+
+      - name: Check and build
+        run: npm run check
+
+      - name: Verify release files
+        run: |
+          test -s main.js
+          test -s manifest.json
+          test -s styles.css
+          node --check main.js
+
+      - name: Package plugin
+        shell: bash
+        run: |
+          mkdir -p "release/noterelay"
+          cp main.js manifest.json styles.css LICENSE THIRD_PARTY_NOTICES.md "release/noterelay/"
+          (
+            cd release
+            zip -r "noterelay-${GITHUB_REF_NAME}.zip" noterelay
+          )
+          sha256sum \
+            main.js \
+            manifest.json \
+            styles.css \
+            "release/noterelay-${GITHUB_REF_NAME}.zip" \
+            > SHA256SUMS
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            main.js \
+            manifest.json \
+            styles.css \
+            "release/noterelay-${GITHUB_REF_NAME}.zip" \
+            SHA256SUMS \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "NoteRelay ${GITHUB_REF_NAME}" \
+            --generate-notes \
+            --verify-tag

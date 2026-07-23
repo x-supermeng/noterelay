@@ -1,0 +1,73 @@
+export type PlatformId = "wechat" | "rednote" | "x";
+
+export interface SocialAccount {
+  id: string;
+  platform: PlatformId;
+  name: string;
+  handle: string;
+  avatarUrl: string;
+  signature: string;
+  variables?: Record<string, string>;
+  enabled: boolean;
+}
+
+export interface ThemeTokens {
+  background: string;
+  surface: string;
+  text: string;
+  muted: string;
+  accent: string;
+  border: string;
+  fontFamily: string;
+  headingFontFamily: string;
+  baseFontSize: number;
+  lineHeight: number;
+  radius: number;
+  contentWidth: number;
+  cardRatio: "3:4";
+  cardPadding: number;
+}
+
+export interface SocialTheme {
+  id: string;
+  name: string;
+  description: string;
+  platforms: PlatformId[];
+  tokens: ThemeTokens;
+  customCss: string;
+  builtIn: boolean;
+}
+
+export interface PluginSettings {
+  accounts: SocialAccount[];
+  activeAccountIds: Partial<Record<PlatformId, string>>;
+  activeThemeIds: Partial<Record<PlatformId, string>>;
+  rednoteSplitHeading: 1 | 2;
+  rednoteCopyScale: number;
+  rednoteTemplateId: RednoteTemplateId;
+  rednoteFontFamily: string;
+  rednoteFontSize: number;
+  rednoteBackgroundImage: string;
+  rednoteBackgroundScale: number;
+  rednoteBackgroundPosition: { x: number; y: number };
+  xIncludeTitle: boolean;
+}
+
+export type RednoteTemplateId = "default" | "notes";
+
+export interface ParsedNote {
+  title: string;
+  source: string;
+  markdown: string;
+  html: string;
+  plainText: string;
+}
+
+export interface RenderContext {
+  note: ParsedNote;
+  account?: SocialAccount;
+  theme: SocialTheme;
+  settings: PluginSettings;
+  resolveImageSrc?: (src: string) => string;
+  resolveImageDataUrl?: (src: string) => Promise<string | undefined>;
+}

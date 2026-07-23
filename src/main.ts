@@ -1,0 +1,58 @@
+import { Plugin, type WorkspaceLeaf } from "obsidian";
+import { DEFAULT_SETTINGS } from "./defaults";
+import type { PluginSettings } from "./types";
+import { NoteRelaySettingTab } from "./ui/settingsTab";
+import { NOTERELAY_VIEW, NoteRelayView } from "./ui/noteRelayView";
+import { openPluginSettings } from "./ui/openSettings";
+
+export default class NoteRelayPlugin extends Plugin {
+  settings: PluginSettings = structuredClone(DEFAULT_SETTINGS);
+  settingTab!: NoteRelaySettingTab;
+
+  async onload(): Promise<void> {
+    await this.loadSettings();
+    this.registerView(NOTERELAY_VIEW, (leaf) => new NoteRelayView(leaf, this));
+    this.settingTab = new NoteRelaySettingTab(this.app, this);
+    this.addSettingTab(this.settingTab);
+    this.addRibbonIcon("send", "打开 NoteRelay", () => this.activateView());
+    this.addCommand({ id: "open-noterelay", name: "打开多平台排版预览", callback: () => this.activateView() });
+    this.addCommand({ id: "open-noterelay-settings", name: "打开账号与排版设置", callback: () => {
+      openPluginSettings(this.app, this.manifest.id);
+    } });
+  }
+
+  onunload(): void { this.app.workspace.detachLeavesOfType(NOTERELAY_VIEW); }
+
+  async activateView(): Promise<void> {
+    let leaf: WorkspaceLeaf | undefined = this.app.workspace.getLeavesOfType(NOTERELAY_VIEW)[0];
+    if (!leaf) {
+      leaf = this.app.workspace.getRightLeaf(false) ?? undefined;
+      await leaf?.setViewState({ type: NOTERELAY_VIEW, active: true });
+    }
+    if (leaf) this.app.workspace.revealLeaf(leaf);
+  }
+
+  async loadSettings(): Promise<void> {
+    const stored = (await this.loadData()) as Partial<PluginSettings> | null;
+    this.settings = { ...structuredClone(DEFAULT_SETTINGS), ...(stored ?? {}) };
+    if (this.settings.activeThemeIds.wechat === "clean-editorial") {
+      this.settings.activeThemeIds.wechat = "moyu-green";
+      await this.saveSettings();
+    }
+    if (["warm-card", "rednote-clean", "mint-note", "graphite-card", "lemon-pop", "lavender-soft"].includes(this.settings.activeThemeIds.rednote ?? "")) {
+      this.settings.activeThemeIds.rednote = "default";
+      await this.saveSettings();
+    }
+    if (!["default", "notes"].includes(this.settings.rednoteTemplateId)) {
+      this.settings.rednoteTemplateId = "default";
+      await this.saveSettings();
+    }
+  }
+
+  async saveSettings(): Promise<void> {
+    await this.saveData(this.settings);
+    this.app.workspace.getLeavesOfType(NOTERELAY_VIEW).forEach((leaf) => {
+      if (leaf.view instanceof NoteRelayView) leaf.view.render();
+    });
+  }
+}
