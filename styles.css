@@ -47,14 +47,14 @@
 .noterelay-x { width: 100%; max-width: var(--nr-x-width); margin: 0 auto; overflow: hidden; border: 1px solid var(--nr-x-border); border-radius: var(--nr-x-radius); background: var(--nr-x-surface); color: var(--nr-x-text); font-family: var(--nr-x-font); font-size: var(--nr-x-font-size); line-height: var(--nr-x-line-height); box-shadow: 0 8px 30px rgba(15,23,42,.06); }
 .noterelay-x-account { padding: 12px 24px; border-bottom: 1px solid var(--nr-x-border); color: var(--nr-x-muted); font-size: 13px; font-weight: 650; }
 .noterelay-x-article { padding: 26px 24px 18px; overflow-wrap: anywhere; }
-.noterelay-x-article h1 { margin-top: 0 !important; letter-spacing: -.025em; }
+.noterelay-x-article h1 { margin-top: 0; letter-spacing: -.025em; }
 .noterelay-x-article h2,.noterelay-x-article h3 { letter-spacing: -.015em; }
-.noterelay-x-article a { color: var(--nr-x-accent) !important; }
-.noterelay-x-article blockquote { color: var(--nr-x-muted); border-left-color: var(--nr-x-accent) !important; }
+.noterelay-x-article a { color: var(--nr-x-accent); }
+.noterelay-x-article blockquote { color: var(--nr-x-muted); border-left-color: var(--nr-x-accent); }
 .noterelay-x-figure { margin: 18px 0; }
 .noterelay-x-figure img { display: block; width: 100%; max-height: 520px; border-radius: 12px; object-fit: contain; background: rgba(127,127,127,.08); }
 .noterelay-x-figure figcaption { margin-top: 7px; color: var(--nr-x-muted); font-size: 12px; text-align: center; }
-.noterelay-x-signature { margin-top: 28px !important; color: var(--nr-x-muted); white-space: pre-wrap; }
+.noterelay-x-signature { margin-top: 28px; color: var(--nr-x-muted); white-space: pre-wrap; }
 .noterelay-x-media-marker { padding: 10px 12px; border: 1px dashed var(--nr-x-accent); border-radius: 8px; color: var(--nr-x-muted); }
 .noterelay-x-media-panel { padding: 14px 24px 18px; border-top: 1px solid var(--nr-x-border); background: rgba(127,127,127,.06); color: var(--nr-x-muted); font-size: 12px; line-height: 1.55; }
 .noterelay-x-media-panel strong { color: inherit; }
@@ -115,7 +115,7 @@
 .red-footer-text { white-space: nowrap; }
 .noterelay-rednote .red-notes-bar { position: relative; height: 30px; padding: 30px 0 0; color: #f8c744; font-size: 17px; }
 /* note-to-red also defines global pseudo icons. Neutralize them so both plugins can be enabled together. */
-.noterelay-rednote .red-notes-bar::before,.noterelay-rednote .red-notes-bar::after { display: none !important; content: none !important; background-image: none !important; }
+.noterelay-rednote .red-notes-bar::before,.noterelay-rednote .red-notes-bar::after { display: none; content: none; background-image: none; }
 .noterelay-rednote .red-notes-title { position: absolute; top: 3px; left: 0; display: inline-flex; align-items: center; height: 24px; line-height: 28px; }
 .noterelay-rednote .red-notes-title svg,.noterelay-rednote .red-notes-actions svg,.noterelay-rednote .red-notes-more svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .noterelay-rednote .red-notes-title svg { margin-right: 2px; }
@@ -123,7 +123,7 @@
 .noterelay-rednote .red-notes-more { position: absolute; top: 3px; right: 0; display: inline-flex; }
 .noterelay-rednote .red-notes-more svg { fill: currentColor; stroke: none; }
 .noterelay-rednote.is-template-notes .red-preview-content { padding-bottom: 48px; }
-.noterelay-rednote.is-template-notes .noterelay-rednote-card .red-notes-footer { position: absolute !important; right: 20px; bottom: 24px !important; left: 20px; display: flex !important; height: 24px; min-height: 24px; padding: 0 !important; border-top: 0 !important; align-items: center; justify-content: center; overflow: visible; font-size: 12px; line-height: 24px; box-sizing: border-box; }
+.noterelay-rednote.is-template-notes .noterelay-rednote-card .red-notes-footer { position: absolute; right: 20px; bottom: 24px; left: 20px; display: flex; height: 24px; min-height: 24px; padding: 0; border-top: 0; align-items: center; justify-content: center; overflow: visible; font-size: 12px; line-height: 24px; box-sizing: border-box; }
 .noterelay-rednote .red-notes-author { display: block; color: inherit; line-height: 24px; opacity: .78; white-space: nowrap; }
 .noterelay-card-nav { display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: 14px; }
 .noterelay-card-nav button { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 30px; padding: 0; border-radius: 999px; }

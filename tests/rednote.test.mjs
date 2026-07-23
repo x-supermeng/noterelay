@@ -37,8 +37,8 @@ test("rednote page exposes the requested controls and uses fixed 3:4 HD output",
   assert.match(adapter, /red-notes-author/);
   const styles = await import("node:fs/promises").then(({ readFile }) => readFile("styles.css", "utf8"));
   assert.match(styles, /red-preview-header.*background-color: transparent/);
-  assert.match(styles, /red-notes-bar::before.*content: none !important/);
-  assert.match(styles, /red-notes-footer.*bottom: 24px !important/);
+  assert.match(styles, /red-notes-bar::before.*content: none/);
+  assert.match(styles, /red-notes-footer.*bottom: 24px/);
   assert.match(adapter, /imagePlaceholder: TRANSPARENT_PIXEL/);
   assert.match(adapter, /inlineImagesForExport/);
   assert.match(adapter, /data-noterelay-source/);

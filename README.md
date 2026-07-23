@@ -1,18 +1,37 @@
-# NoteRelay（文递）
+# NoteRelay
 
-> 在 Obsidian 中完成一次写作，分别预览并复制到微信公众号、小红书和 X。
+> Write once in Markdown, then preview and copy for WeChat Official Accounts, Xiaohongshu, and X.
 
 ![Obsidian](https://img.shields.io/badge/Obsidian-Desktop-7C3AED?logo=obsidian&logoColor=white)
 ![Version](https://img.shields.io/badge/version-0.1.0-blue)
 ![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-green)
 
-NoteRelay 是一款面向内容创作者的 Obsidian 桌面插件。它只负责把当前 Markdown 笔记转换成适合不同平台的预览和剪贴板内容，不登录平台、不保存发布凭据，也不会自动发送文章。
-
-## English overview
+## Overview
 
 NoteRelay is a desktop content-formatting plugin for Markdown creators. It previews and copies the current note for WeChat Official Accounts, Xiaohongshu, and X without signing in to those platforms or publishing on the user's behalf.
 
 It supports multiple creator profiles, account variables, platform-specific themes, rich-text clipboard output, and 3:4 Xiaohongshu card export. Clipboard access is used only after the user selects a copy action. Images, GIFs, and videos for X must still be uploaded in the X editor.
+
+### Features
+
+- WeChat: six built-in layouts, Markdown-rich text, code blocks, images, account variables, and clipboard-ready HTML.
+- Xiaohongshu: fixed 1242 × 1660 cards, automatic pagination, eleven visual themes, default and memo templates, custom backgrounds, avatars, signatures, PNG copy, and ZIP export.
+- X: long-form preview, optional title handling, table-to-list conversion, media position markers, and both rich-text and plain-text clipboard formats.
+- Accounts: configure multiple profiles for every platform and use `{{variable}}` placeholders in source notes.
+
+### Installation
+
+Download `main.js`, `manifest.json`, and `styles.css` from the latest GitHub release. Put the three files in `<vault>/.obsidian/plugins/noterelay/`, reload the app, and enable NoteRelay under Community plugins. NoteRelay currently supports the desktop app.
+
+### Privacy and scope
+
+NoteRelay does not sign in to social platforms, store passwords or cookies, call publishing APIs, schedule posts, or send content automatically. It reads only the active note required for the preview. Clipboard access occurs only after a user clicks a copy action. Always inspect copied content and images in the destination editor before publishing.
+
+---
+
+## 中文说明
+
+NoteRelay（文递）是一款面向内容创作者的 Obsidian 桌面插件。它只负责把当前 Markdown 笔记转换成适合不同平台的预览和剪贴板内容，不登录平台、不保存发布凭据，也不会自动发送文章。
 
 ## 功能概览
 
