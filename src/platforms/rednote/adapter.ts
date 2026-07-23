@@ -1,8 +1,10 @@
 import { toPng } from "html-to-image";
-import JSZip from "jszip";
+import { zipSync } from "fflate";
 import MarkdownIt from "markdown-it";
+import { requestUrl } from "obsidian";
 import { replaceAccountVariables } from "../../core/accountVariables";
 import { copyPng } from "../../core/clipboard";
+import { setSanitizedHtml } from "../../core/dom";
 import { escapeAttr, escapeHtml } from "../../core/html";
 import { blobToDataUrl } from "../../core/imageData";
 import type { RenderContext, RednoteTemplateId } from "../../types";
@@ -39,46 +41,61 @@ export class RednoteAdapter implements PlatformAdapter {
     const sections = splitByHeading(resolvedMarkdown, settings.rednoteSplitHeading);
     const pages = paginateByCapacity(sections, settings.rednoteFontSize, imageSize.width / imageSize.height, settings.rednoteTemplateId);
     const previewHeight = Math.round(PREVIEW_WIDTH * imageSize.height / imageSize.width);
-    const root = document.createElement("div");
+    const root = createDiv();
     root.className = `noterelay-rednote noterelay-themed is-template-${settings.rednoteTemplateId}`;
     root.dataset.activeIndex = "0";
 
-    const cards = document.createElement("div");
+    const cards = createDiv();
     cards.className = "noterelay-rednote-cards";
     pages.forEach((page, index) => {
-      const card = document.createElement("article");
-      card.className = "noterelay-rednote-card red-image-preview";
+      const card = createEl("article");
+      card.className = `noterelay-rednote-card red-image-preview${index === 0 ? " is-active" : ""}`;
       card.dataset.cardIndex = String(index);
       card.dataset.exportWidth = String(imageSize.width);
       card.dataset.exportHeight = String(imageSize.height);
-      card.style.cssText = `display:${index === 0 ? "flex" : "none"};width:${PREVIEW_WIDTH}px;height:${previewHeight}px;padding:${tokens.cardPadding}px;box-sizing:border-box;background-color:${settings.rednoteBackgroundImage ? "transparent" : tokens.background};color:${tokens.text};font-family:${settings.rednoteFontFamily};font-size:${settings.rednoteFontSize}px;line-height:${tokens.lineHeight};border-radius:${tokens.radius}px;overflow:hidden;position:relative;flex-direction:column;--nr-accent:${tokens.accent};--nr-surface:${tokens.surface};--nr-border:${tokens.border};--nr-muted:${tokens.muted};`;
+      card.setCssProps({
+        "--nr-card-width": `${PREVIEW_WIDTH}px`,
+        "--nr-card-height": `${previewHeight}px`,
+        "--nr-card-padding": `${tokens.cardPadding}px`,
+        "--nr-card-background": settings.rednoteBackgroundImage ? "transparent" : tokens.background,
+        "--nr-card-text": tokens.text,
+        "--nr-card-font": settings.rednoteFontFamily,
+        "--nr-card-font-size": `${settings.rednoteFontSize}px`,
+        "--nr-card-line-height": String(tokens.lineHeight),
+        "--nr-card-radius": `${tokens.radius}px`,
+        "--nr-accent": tokens.accent,
+        "--nr-surface": tokens.surface,
+        "--nr-border": tokens.border,
+        "--nr-muted": tokens.muted,
+        "--nr-title": tokens.title ?? tokens.text,
+        "--nr-code": tokens.code ?? tokens.surface,
+        "--nr-quote-background": tokens.quoteBackground ?? "transparent",
+        "--nr-card-shadow": tokens.glow ?? "0 4px 12px rgba(0,0,0,.1)"
+      });
       const background = renderCardBackground(settings.rednoteBackgroundImage, settings.rednoteBackgroundScale, settings.rednoteBackgroundPosition);
-      card.innerHTML = `${background}${renderCardHeader(settings.rednoteTemplateId, account?.name ?? "创作者", account?.handle ?? "", account?.avatarUrl ?? "")}<section class="red-preview-content"><main class="noterelay-card-content red-content-section red-section-active">${markdown.render(page, { resolveImageSrc: context.resolveImageSrc })}</main></section>${renderCardFooter(settings.rednoteTemplateId, account?.signature || "夜半过后，光明便启程", account?.handle || "欢迎关注", account?.name || "创作者")}`;
+      setSanitizedHtml(card, `${background}${renderCardHeader(settings.rednoteTemplateId, account?.name ?? "创作者", account?.handle ?? "", account?.avatarUrl ?? "")}<section class="red-preview-content"><main class="noterelay-card-content red-content-section red-section-active">${markdown.render(page, { resolveImageSrc: context.resolveImageSrc })}</main></section>${renderCardFooter(settings.rednoteTemplateId, account?.signature || "夜半过后，光明便启程", account?.handle || "欢迎关注", account?.name || "创作者")}`);
       cards.appendChild(card);
     });
-    cards.insertAdjacentHTML("beforeend", copyIconButton());
+    const copyButtonHost = createDiv();
+    setSanitizedHtml(copyButtonHost, copyIconButton());
+    cards.append(...Array.from(copyButtonHost.childNodes));
 
-    const nav = document.createElement("div");
+    const nav = createDiv();
     nav.className = "noterelay-card-nav";
-    nav.innerHTML = `<button type="button" data-direction="prev" aria-label="上一页">←</button><span>${pages.length ? 1 : 0} / ${pages.length}</span><button type="button" data-direction="next" aria-label="下一页">→</button>`;
+    setSanitizedHtml(nav, `<button type="button" data-direction="prev" aria-label="上一页">←</button><span>${pages.length ? 1 : 0} / ${pages.length}</span><button type="button" data-direction="next" aria-label="下一页">→</button>`);
     nav.addEventListener("click", (event) => {
       const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-direction]");
       if (!button) return;
       const current = Number(root.dataset.activeIndex || 0);
       const next = button.dataset.direction === "next" ? Math.min(pages.length - 1, current + 1) : Math.max(0, current - 1);
       root.dataset.activeIndex = String(next);
-      cards.querySelectorAll<HTMLElement>("[data-card-index]").forEach((item, itemIndex) => item.style.display = itemIndex === next ? "flex" : "none");
+      cards.querySelectorAll<HTMLElement>("[data-card-index]").forEach((item, itemIndex) => item.toggleClass("is-active", itemIndex === next));
       const label = nav.querySelector("span");
       if (label) label.textContent = `${next + 1} / ${pages.length}`;
       this.updateNavigation(nav, next, pages.length);
     });
     this.updateNavigation(nav, 0, pages.length);
     root.append(cards, nav);
-    if (theme.customCss.trim()) {
-      const style = document.createElement("style");
-      style.textContent = theme.customCss;
-      root.appendChild(style);
-    }
     return root;
   }
 
@@ -96,27 +113,27 @@ export class RednoteAdapter implements PlatformAdapter {
   async downloadAll(context: RenderContext, root: HTMLElement): Promise<string> {
     const cards = Array.from(root.querySelectorAll<HTMLElement>(".noterelay-rednote-card"));
     if (!cards.length) throw new Error("没有可导出的卡片");
-    const zip = new JSZip();
+    const files: Record<string, Uint8Array> = {};
     for (let index = 0; index < cards.length; index += 1) {
       const dataUrl = await this.renderCardPng(cards[index], context);
       const base64 = dataUrl.split(",", 2)[1];
       if (!base64) throw new Error(`第 ${index + 1} 页图片数据无效`);
-      zip.file(`${safeName(context.note.title)}-${String(index + 1).padStart(2, "0")}.png`, base64, { base64: true });
+      files[`${safeName(context.note.title)}-${String(index + 1).padStart(2, "0")}.png`] = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
     }
-    const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 6 } });
+    const blob = new Blob([zipSync(files, { level: 6 })], { type: "application/zip" });
     downloadBlob(blob, `${safeName(context.note.title)}-全部页面.zip`);
     return `已将 ${cards.length} 页图片打包导出`;
   }
 
   private async renderCurrentPng(root: HTMLElement, context: RenderContext): Promise<string> {
-    const card = Array.from(root.querySelectorAll<HTMLElement>(".noterelay-rednote-card")).find((item) => item.style.display !== "none");
+    const card = root.querySelector<HTMLElement>(".noterelay-rednote-card.is-active");
     if (!card) throw new Error("找不到当前小红书卡片");
     return this.renderCardPng(card, context);
   }
 
   private async renderCardPng(card: HTMLElement, context: RenderContext): Promise<string> {
-    const wasDisplay = card.style.display;
-    card.style.display = "flex";
+    const wasActive = card.hasClass("is-active");
+    card.addClass("is-active");
     let restoreImages: () => void = () => {};
     try {
       await waitForImages(card);
@@ -128,11 +145,11 @@ export class RednoteAdapter implements PlatformAdapter {
         backgroundColor: context.theme.tokens.background,
         imagePlaceholder: TRANSPARENT_PIXEL,
         onImageErrorHandler: () => undefined,
-        filter: (node) => !(node instanceof HTMLElement && node.hasAttribute("data-rednote-copy"))
+        filter: (node) => !(node.instanceOf(HTMLElement) && node.hasAttribute("data-rednote-copy"))
       });
     } finally {
       restoreImages();
-      card.style.display = wasDisplay;
+      card.toggleClass("is-active", wasActive);
     }
   }
 
@@ -170,7 +187,7 @@ function renderCardBackground(image: string, scale: number, position: { x: numbe
 }
 
 function downloadDataUrl(dataUrl: string, filename: string): void {
-  const link = document.createElement("a");
+  const link = createEl("a");
   link.href = dataUrl;
   link.download = filename;
   document.body.appendChild(link);
@@ -180,7 +197,7 @@ function downloadDataUrl(dataUrl: string, filename: string): void {
 
 function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
+  const link = createEl("a");
   link.href = url;
   link.download = filename;
   document.body.appendChild(link);
@@ -230,14 +247,15 @@ async function inlineImagesForExport(root: HTMLElement, context: RenderContext):
 }
 
 async function fetchImageAsDataUrl(src: string): Promise<string | undefined> {
-  const response = await fetch(src);
-  if (!response.ok) return undefined;
-  return blobToDataUrl(await response.blob());
+  const response = await requestUrl({ url: src, method: "GET" });
+  if (response.status < 200 || response.status >= 300) return undefined;
+  const type = response.headers["content-type"] ?? "image/png";
+  return blobToDataUrl(new Blob([response.arrayBuffer], { type }));
 }
 
 function imageToCanvasDataUrl(image: HTMLImageElement): string | undefined {
   if (!image.naturalWidth || !image.naturalHeight) return undefined;
-  const canvas = document.createElement("canvas");
+  const canvas = createEl("canvas");
   canvas.width = image.naturalWidth;
   canvas.height = image.naturalHeight;
   const context = canvas.getContext("2d");

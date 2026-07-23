@@ -71,6 +71,6 @@ export class AboutModal extends Modal {
         loading: "lazy"
       }
     });
-    card.createEl("span", { text: description });
+    card.createSpan({ text: description });
   }
 }

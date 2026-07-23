@@ -26,6 +26,10 @@ export interface ThemeTokens {
   contentWidth: number;
   cardRatio: "3:4";
   cardPadding: number;
+  title?: string;
+  code?: string;
+  quoteBackground?: string;
+  glow?: string;
 }
 
 export interface SocialTheme {

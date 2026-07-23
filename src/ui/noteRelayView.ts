@@ -1,5 +1,6 @@
 import { ItemView, Notice, WorkspaceLeaf, requestUrl, setIcon } from "obsidian";
 import type NoteRelayPlugin from "../main";
+import { setSanitizedHtml } from "../core/dom";
 import { parseNote } from "../core/markdown";
 import { arrayBufferToBase64, imageMimeType } from "../core/imageData";
 import { ACCOUNT_LABELS, PLATFORM_IDS, PLATFORM_LABELS } from "../core/platforms";
@@ -168,7 +169,7 @@ export class NoteRelayView extends ItemView {
   private renderPlatformLogo(button: HTMLButtonElement, platform: PlatformId): void {
     const logo = button.createSpan({ cls: `noterelay-platform-logo is-${platform}`, attr: { "aria-hidden": "true" } });
     if (platform === "wechat") {
-      logo.innerHTML = `<svg viewBox="0 0 28 24" role="img"><path fill="currentColor" d="M11.2 2C5.6 2 1 5.6 1 10c0 2.5 1.5 4.7 3.8 6.2l-.9 3.1 3.7-1.8c1.1.3 2.3.5 3.6.5h.5a7.4 7.4 0 0 1-.5-2.7c0-4.7 4.2-8.5 9.5-8.5h.4C19.5 3.9 15.6 2 11.2 2Zm-3.6 6.6a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6Zm7.2 0a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6Z"/><path fill="currentColor" d="M27 15.2c0-3.8-3.8-6.9-8.4-6.9s-8.4 3.1-8.4 6.9 3.8 6.9 8.4 6.9c1 0 2-.2 2.9-.4l3.1 1.5-.7-2.6c1.9-1.3 3.1-3.2 3.1-5.4Zm-11.2-1.1a1.1 1.1 0 1 1 0-2.2 1.1 1.1 0 0 1 0 2.2Zm5.9 0a1.1 1.1 0 1 1 0-2.2 1.1 1.1 0 0 1 0 2.2Z"/></svg>`;
+      setSanitizedHtml(logo, `<svg viewBox="0 0 28 24" role="img"><path fill="currentColor" d="M11.2 2C5.6 2 1 5.6 1 10c0 2.5 1.5 4.7 3.8 6.2l-.9 3.1 3.7-1.8c1.1.3 2.3.5 3.6.5h.5a7.4 7.4 0 0 1-.5-2.7c0-4.7 4.2-8.5 9.5-8.5h.4C19.5 3.9 15.6 2 11.2 2Zm-3.6 6.6a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6Zm7.2 0a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6Z"/><path fill="currentColor" d="M27 15.2c0-3.8-3.8-6.9-8.4-6.9s-8.4 3.1-8.4 6.9 3.8 6.9 8.4 6.9c1 0 2-.2 2.9-.4l3.1 1.5-.7-2.6c1.9-1.3 3.1-3.2 3.1-5.4Zm-11.2-1.1a1.1 1.1 0 1 1 0-2.2 1.1 1.1 0 0 1 0 2.2Zm5.9 0a1.1 1.1 0 1 1 0-2.2 1.1 1.1 0 0 1 0 2.2Z"/></svg>`);
       return;
     }
     if (platform === "rednote") {
@@ -185,11 +186,11 @@ export class NoteRelayView extends ItemView {
     select.createEl("option", { value: "", text: accounts.length ? "不使用账号署名" : "尚未配置账号" });
     for (const account of accounts) select.createEl("option", { value: account.id, text: account.name });
     select.value = this.plugin.settings.activeAccountIds[platform] ?? "";
-    select.addEventListener("change", async () => {
+    select.addEventListener("change", () => void (async () => {
       this.plugin.settings.activeAccountIds[platform] = select.value;
       await this.plugin.saveSettings();
       this.render();
-    });
+    })());
   }
 
   private renderThemeControl(container: HTMLElement, platform: PlatformId): void {
@@ -198,11 +199,11 @@ export class NoteRelayView extends ItemView {
     const select = group.createEl("select", { attr: { "aria-label": `${PLATFORM_LABELS[platform]}主题` } });
     for (const theme of listThemes(platform)) select.createEl("option", { value: theme.id, text: theme.name });
     select.value = resolveTheme(this.plugin.settings, platform).id;
-    select.addEventListener("change", async () => {
+    select.addEventListener("change", () => void (async () => {
       this.plugin.settings.activeThemeIds[platform] = select.value;
       await this.plugin.saveSettings();
       this.render();
-    });
+    })());
   }
 
   private renderRednoteControls(container: HTMLElement, accounts: SocialAccount[]): void {
@@ -256,7 +257,7 @@ export class NoteRelayView extends ItemView {
     const icon = empty.createDiv({ cls: "noterelay-empty-icon" });
     setIcon(icon, "file-text");
     empty.createEl("strong", { text: "请先打开一篇 Markdown 笔记" });
-    empty.createEl("span", { text: "NoteRelay 会在这里显示当前笔记的排版效果。" });
+    empty.createSpan({ text: "NoteRelay 会在这里显示当前笔记的排版效果。" });
   }
 
   private renderFooter(shell: HTMLElement): void {

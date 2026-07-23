@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 concurrency:
   group: release-${{ github.ref }}
@@ -62,20 +64,13 @@ jobs:
           test -s styles.css
           node --check main.js
 
-      - name: Package plugin
-        shell: bash
-        run: |
-          mkdir -p "release/noterelay"
-          cp main.js manifest.json styles.css LICENSE THIRD_PARTY_NOTICES.md "release/noterelay/"
-          (
-            cd release
-            zip -r "noterelay-${GITHUB_REF_NAME}.zip" noterelay
-          )
-          sha256sum main.js manifest.json styles.css > SHA256SUMS
-          (
-            cd release
-            sha256sum "noterelay-${GITHUB_REF_NAME}.zip" >> ../SHA256SUMS
-          )
+      - name: Attest release files
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            main.js
+            manifest.json
+            styles.css
 
       - name: Create GitHub Release
         env:
@@ -85,8 +80,6 @@ jobs:
             main.js \
             manifest.json \
             styles.css \
-            "release/noterelay-${GITHUB_REF_NAME}.zip" \
-            SHA256SUMS \
             --repo "${GITHUB_REPOSITORY}" \
             --title "NoteRelay ${GITHUB_REF_NAME}" \
             --generate-notes \

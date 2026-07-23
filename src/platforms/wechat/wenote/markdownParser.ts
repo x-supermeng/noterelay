@@ -261,7 +261,7 @@ function attrGet(token: MdToken, name: string): string | undefined {
 
 function preprocessMarkdown(input: string): string {
   return input
-    .replace(/^[ ]{0,3}(\*[ ]*\*[ ]*\*[\* ]*)[ \t]*$/gm, "***")
+    .replace(/^[ ]{0,3}(\*[ ]*\*[ ]*\*[* ]*)[ \t]*$/gm, "***")
     .replace(/^[ ]{0,3}(-[ ]*-[ ]*-[- ]*)[ \t]*$/gm, "---")
     .replace(/^[ ]{0,3}(_[ ]*_[ ]*_[_ ]*)[ \t]*$/gm, "___")
     .replace(/\*\*[ \t]+\*\*/g, " ")
@@ -298,5 +298,5 @@ function extractFrontmatter(input: string): { frontmatter: Frontmatter; body: st
 }
 
 function stripQuotes(value: string): string {
-  return value.replace(/^[\"']|[\"']$/g, "");
+  return value.replace(/^["']|["']$/g, "");
 }

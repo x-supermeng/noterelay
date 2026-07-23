@@ -142,7 +142,9 @@ export function isBuiltInTheme(value: string | undefined): value is BuiltInTheme
 }
 
 export function getThemeInfo(theme: BuiltInTheme | undefined): ThemeInfo {
-  return THEMES.find((item) => item.id === theme) ?? THEMES[0]!;
+  const fallback = THEMES[0];
+  if (!fallback) throw new Error("公众号主题列表不能为空");
+  return THEMES.find((item) => item.id === theme) ?? fallback;
 }
 
 export function getThemeCss(_theme: BuiltInTheme | undefined): string {

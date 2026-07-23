@@ -31,11 +31,12 @@ test("rednote page exposes the requested controls and uses fixed 3:4 HD output",
   const upstreamThemes = await import("node:fs/promises").then(({ readFile }) => readFile("src/platforms/rednote/noteToRedThemes.ts", "utf8"));
   for (const id of ["default", "minimal", "warm", "elegant", "forest", "ocean", "sakura", "starry", "metal", "cyber", "yueling"]) assert.match(upstreamThemes, new RegExp(`id: \\"${id}\\"`));
   assert.doesNotMatch(upstreamThemes, /vendor-(?:apple|claude|notion|stripe|linear|vercel|nvidia|ibm)/);
-  assert.match(upstreamThemes, /red-preview-header.*background-color:transparent/);
+  assert.match(upstreamThemes, /quoteBackground: preset\.quoteBackground/);
   const adapter = await import("node:fs/promises").then(({ readFile }) => readFile("src/platforms/rednote/adapter.ts", "utf8"));
   assert.doesNotMatch(adapter, /red-card-background-overlay/);
   assert.match(adapter, /red-notes-author/);
   const styles = await import("node:fs/promises").then(({ readFile }) => readFile("styles.css", "utf8"));
+  assert.match(styles, /red-preview-header.*background-color: transparent/);
   assert.match(styles, /red-notes-bar::before.*content: none !important/);
   assert.match(styles, /red-notes-footer.*bottom: 24px !important/);
   assert.match(adapter, /imagePlaceholder: TRANSPARENT_PIXEL/);
@@ -45,7 +46,8 @@ test("rednote page exposes the requested controls and uses fixed 3:4 HD output",
   assert.match(source, /requestUrl\(\{ url: decoded/);
   assert.match(adapter, /closest\("\.red-user-avatar"\)/);
   assert.match(adapter, /REDNOTE_IMAGE_SIZE/);
-  assert.match(adapter, /new JSZip\(\)/);
+  assert.match(adapter, /zipSync\(files/);
+  assert.doesNotMatch(adapter, /JSZip/);
   assert.match(adapter, /全部页面\.zip/);
   assert.match(adapter, /replaceAccountVariables/);
   assert.doesNotMatch(adapter, /red-poster/);

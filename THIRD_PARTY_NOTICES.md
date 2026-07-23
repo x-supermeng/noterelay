@@ -74,7 +74,7 @@ transitive dependencies. The principal direct dependencies are:
 
 - markdown-it — MIT
 - html-to-image — MIT
-- JSZip — MIT OR GPL-3.0-or-later; NoteRelay uses it under the MIT option
+- fflate — MIT
 
 Their complete package metadata and upstream license files are available
 through `package-lock.json` and the corresponding npm packages.

@@ -43,9 +43,9 @@ export class RednoteBackgroundModal extends Modal {
     this.preview.addEventListener("mouseleave", finishDrag);
 
     new Setting(this.contentEl).addButton((button) => button.setButtonText("选择图片").onClick(() => this.chooseImage())).addButton((button) => button.setButtonText("清除图片").onClick(() => { this.image = ""; this.scale = 1; this.position = { x: 0, y: 0 }; this.updatePreview(); }));
-    new Setting(this.contentEl).setName("缩放").addSlider((slider) => slider.setLimits(.1, 2, .01).setValue(this.scale).setDynamicTooltip().onChange((value) => { this.scale = value; this.updatePreview(); }));
-    new Setting(this.contentEl).setName("位置 X").addSlider((slider) => slider.setLimits(-200, 200, 1).setValue(this.position.x).setDynamicTooltip().onChange((value) => { this.position.x = value; this.updatePreview(); }));
-    new Setting(this.contentEl).setName("位置 Y").addSlider((slider) => slider.setLimits(-200, 200, 1).setValue(this.position.y).setDynamicTooltip().onChange((value) => { this.position.y = value; this.updatePreview(); }));
+    new Setting(this.contentEl).setName("缩放").addSlider((slider) => slider.setLimits(.1, 2, .01).setValue(this.scale).onChange((value) => { this.scale = value; this.updatePreview(); }));
+    new Setting(this.contentEl).setName("位置 X").addSlider((slider) => slider.setLimits(-200, 200, 1).setValue(this.position.x).onChange((value) => { this.position.x = value; this.updatePreview(); }));
+    new Setting(this.contentEl).setName("位置 Y").addSlider((slider) => slider.setLimits(-200, 200, 1).setValue(this.position.y).onChange((value) => { this.position.y = value; this.updatePreview(); }));
     new Setting(this.contentEl).addButton((button) => button.setButtonText("取消").onClick(() => this.close())).addButton((button) => button.setButtonText("确认").setCta().onClick(async () => {
       this.plugin.settings.rednoteBackgroundImage = this.image;
       this.plugin.settings.rednoteBackgroundScale = this.scale;
@@ -58,7 +58,7 @@ export class RednoteBackgroundModal extends Modal {
   }
 
   private chooseImage(): void {
-    const input = document.createElement("input");
+    const input = createEl("input");
     input.type = "file";
     input.accept = "image/*";
     input.addEventListener("change", () => {

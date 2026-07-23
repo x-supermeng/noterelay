@@ -8,6 +8,12 @@
 
 NoteRelay 是一款面向内容创作者的 Obsidian 桌面插件。它只负责把当前 Markdown 笔记转换成适合不同平台的预览和剪贴板内容，不登录平台、不保存发布凭据，也不会自动发送文章。
 
+## English overview
+
+NoteRelay is a desktop content-formatting plugin for Markdown creators. It previews and copies the current note for WeChat Official Accounts, Xiaohongshu, and X without signing in to those platforms or publishing on the user's behalf.
+
+It supports multiple creator profiles, account variables, platform-specific themes, rich-text clipboard output, and 3:4 Xiaohongshu card export. Clipboard access is used only after the user selects a copy action. Images, GIFs, and videos for X must still be uploaded in the X editor.
+
 ## 功能概览
 
 | 平台    | 预览与排版                                        | 输出方式                          |
@@ -187,7 +193,7 @@ NoteRelay 使用或参考了以下开源项目：
 
 完整版权、修改说明和第三方许可文本见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
-运行依赖 `markdown-it`、`html-to-image` 和 `JSZip` 均采用与本项目兼容的开源许可证。
+运行依赖 `markdown-it`、`html-to-image` 和 `fflate` 均采用与本项目兼容的开源许可证。
 
 ## 开源协议
 

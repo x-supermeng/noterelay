@@ -12,13 +12,12 @@ export class NoteRelaySettingTab extends PluginSettingTab {
   display(): void {
     const { containerEl } = this;
     containerEl.empty();
-    containerEl.createEl("h2", { text: "NoteRelay 设置" });
     containerEl.createEl("p", { text: "账号仅用于预览署名和复制内容，不保存密码、Cookie 或发布凭据。" });
 
-    containerEl.createEl("h3", { text: "自媒体账号" });
+    new Setting(containerEl).setName("自媒体账号").setHeading();
     for (const platform of PLATFORM_IDS) {
       const section = containerEl.createDiv({ cls: `noterelay-account-section is-${platform}` });
-      section.createEl("h4", { text: `${PLATFORM_LABELS[platform]}账号` });
+      new Setting(section).setName(`${PLATFORM_LABELS[platform]}账号`).setHeading();
       const accounts = this.plugin.settings.accounts.filter((account) => account.platform === platform);
       if (!accounts.length) section.createEl("p", { cls: "noterelay-account-empty", text: `尚未配置${PLATFORM_LABELS[platform]}账号` });
       for (const account of accounts) this.renderAccount(account, section);
@@ -29,14 +28,14 @@ export class NoteRelaySettingTab extends PluginSettingTab {
         }));
     }
 
-    containerEl.createEl("h3", { text: "小红书卡片" });
+    new Setting(containerEl).setName("小红书卡片").setHeading();
     new Setting(containerEl).setName("分页标题级别").addDropdown((dropdown) => dropdown
       .addOption("1", "一级标题 #")
       .addOption("2", "二级标题 ##")
       .setValue(String(this.plugin.settings.rednoteSplitHeading))
       .onChange(async (value) => { this.plugin.settings.rednoteSplitHeading = value === "1" ? 1 : 2; await this.plugin.saveSettings(); }));
     new Setting(containerEl).setName("复制清晰度").setDesc("推荐 2 倍；更高倍数会占用更多内存").addSlider((slider) => slider
-      .setLimits(1, 3, 1).setValue(this.plugin.settings.rednoteCopyScale).setDynamicTooltip()
+      .setLimits(1, 3, 1).setValue(this.plugin.settings.rednoteCopyScale)
       .onChange(async (value) => { this.plugin.settings.rednoteCopyScale = value; await this.plugin.saveSettings(); }));
 
   }
@@ -77,7 +76,7 @@ export class NoteRelaySettingTab extends PluginSettingTab {
   }
 
   private chooseAvatar(account: SocialAccount): void {
-    const input = document.createElement("input");
+    const input = createEl("input");
     input.type = "file";
     input.accept = ".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif";
     input.addEventListener("change", () => {

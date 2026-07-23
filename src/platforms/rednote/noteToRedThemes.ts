@@ -31,29 +31,8 @@ export const NOTE_TO_RED_THEMES: SocialTheme[] = UPSTREAM_PRESETS.map((preset) =
     accent: preset.accent, border: preset.border,
     fontFamily: "Optima-Regular,Optima,PingFangSC-light,PingFangTC-light,'PingFang SC',serif",
     headingFontFamily: "Optima-Regular,Optima,PingFangSC-light,PingFangTC-light,'PingFang SC',serif",
-    baseFontSize: 16, lineHeight: 1.8, radius: 8, contentWidth: 828, cardRatio: "3:4", cardPadding: 44
+    baseFontSize: 16, lineHeight: 1.8, radius: 8, contentWidth: 828, cardRatio: "3:4", cardPadding: 44,
+    title: preset.title, code: preset.code, quoteBackground: preset.quoteBackground, glow: preset.glow
   },
-  customCss: buildThemeCss(preset)
+  customCss: ""
 }));
-
-function buildThemeCss(theme: UpstreamPalette): string {
-  return `.noterelay-rednote-card{background-color:${theme.background}!important;color:${theme.text};box-shadow:${theme.glow || "0 4px 12px rgba(0,0,0,.1)"};}
-.noterelay-rednote-card .red-preview-header,.noterelay-rednote-card .red-preview-content,.noterelay-rednote-card .red-preview-footer{background-color:transparent!important;background-image:none!important}
-.noterelay-rednote-card .red-preview-header,.noterelay-rednote-card .red-preview-content,.noterelay-rednote-card .red-preview-footer{z-index:2}
-.noterelay-rednote-card .red-user-name{color:${theme.title};font-size:16px;font-weight:600}.noterelay-rednote-card .red-user-id,.noterelay-rednote-card .red-post-time{color:${theme.muted}}
-.noterelay-rednote-card .red-preview-footer{color:${theme.muted};border-top:1px solid ${theme.border}}
-.noterelay-rednote-card .noterelay-card-content h1,.noterelay-rednote-card .noterelay-card-content h2{color:${theme.title};font-weight:600}
-.noterelay-rednote-card .noterelay-card-content h3{color:${theme.title};font-weight:600}
-.noterelay-rednote-card .noterelay-card-content,.noterelay-rednote-card .noterelay-card-content p,.noterelay-rednote-card .noterelay-card-content li{color:${theme.text};line-height:1.8}
-.noterelay-rednote-card .noterelay-card-content p{margin-bottom:1.1em}
-.noterelay-rednote-card .noterelay-card-content strong{color:${theme.accent};font-weight:700}
-.noterelay-rednote-card .noterelay-card-content em{color:${theme.muted};font-style:normal}
-.noterelay-rednote-card .noterelay-card-content blockquote{border-left:3px solid ${theme.accent};padding:0 0 0 18px;margin:1.3em 0;color:${theme.muted};background:${theme.quoteBackground || "transparent"}}
-.noterelay-rednote-card .noterelay-card-content pre{background:${theme.code};color:${theme.text};border:1px solid ${theme.border};padding:1.2em;border-radius:12px;line-height:1.6}
-.noterelay-rednote-card .noterelay-card-content code{background:${theme.code};color:${theme.text};padding:3px 8px;border-radius:6px}
-.noterelay-rednote-card .noterelay-card-content a{color:${theme.accent}}
-.noterelay-rednote-card .noterelay-card-content table{border-color:${theme.border}}
-.noterelay-rednote-card .noterelay-card-content th{background:${theme.surface};color:${theme.title}}
-.noterelay-rednote-card .noterelay-card-content td{color:${theme.text};border-color:${theme.border}}
-.noterelay-rednote-card .noterelay-card-content hr{background:${theme.border}}`;
-}

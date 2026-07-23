@@ -5,8 +5,7 @@ export interface WeChatCompatOptions {
 
 export function makeHtmlWeChatCompatible(html: string, options: WeChatCompatOptions = {}): string {
   if (typeof document === "undefined") return stripWenoteAttributesFallback(html);
-  const content = document.createElement("div");
-  content.innerHTML = html;
+  const content = createSanitizedHost(html);
   makeWenoteWeChatCompatible(content, options);
   if (options.stripInternalAttrs ?? true) {
     content.querySelectorAll<HTMLElement>("*").forEach(stripElementAttrs);
@@ -27,8 +26,13 @@ export function makeWenoteWeChatCompatible(content: HTMLElement, options: WeChat
 }
 
 export function appendStyle(element: HTMLElement, style: string): void {
-  const current = element.getAttribute("style") || "";
-  element.setAttribute("style", `${current}${current && !current.endsWith(";") ? ";" : ""}${style}`);
+  for (const declaration of style.split(";")) {
+    const separator = declaration.indexOf(":");
+    if (separator < 1) continue;
+    const property = declaration.slice(0, separator).trim();
+    const value = declaration.slice(separator + 1).trim();
+    if (property && value) element.style.setProperty(property, value);
+  }
 }
 
 export function stripElementAttrs(element: HTMLElement): void {
@@ -93,11 +97,11 @@ function preventBoxOverflow(element: HTMLElement): void {
     element.style.removeProperty("width");
     element.style.removeProperty("min-width");
     element.style.removeProperty("max-width");
-    element.style.setProperty("box-sizing", "border-box");
+    element.setCssStyles({ boxSizing: "border-box" });
   }
   if (tag === "SECTION" || tag === "DIV" || tag === "P") {
     const overflow = element.style.overflow || "";
-    if (overflow === "hidden" || overflow === "auto" || overflow === "scroll") element.style.setProperty("overflow", "visible");
+    if (overflow === "hidden" || overflow === "auto" || overflow === "scroll") element.setCssStyles({ overflow: "visible" });
     element.style.removeProperty("overflow-x");
     element.style.removeProperty("overflow-y");
   }
@@ -152,3 +156,4 @@ function pickStyleValue(style: string, property: string): string {
   const match = style.match(new RegExp(`${property}\\s*:\\s*([^;]+)`, "i"));
   return match?.[1]?.trim() || "";
 }
+import { createSanitizedHost } from "../../../core/dom";

@@ -12,9 +12,8 @@ function normalizeObsidian(markdown: string): string {
 }
 
 function stripMarkdown(markdown: string): string {
-  const host = document.createElement("div");
-  host.innerHTML = parser.render(markdown);
-  return (host.textContent ?? "").replace(/\n{3,}/g, "\n\n").trim();
+  const parsed = new DOMParser().parseFromString(parser.render(markdown), "text/html");
+  return (parsed.body.textContent ?? "").replace(/\n{3,}/g, "\n\n").trim();
 }
 
 export function parseNote(source: string, fallbackTitle: string): ParsedNote {

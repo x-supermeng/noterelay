@@ -14,14 +14,12 @@ export default class NoteRelayPlugin extends Plugin {
     this.registerView(NOTERELAY_VIEW, (leaf) => new NoteRelayView(leaf, this));
     this.settingTab = new NoteRelaySettingTab(this.app, this);
     this.addSettingTab(this.settingTab);
-    this.addRibbonIcon("send", "打开 NoteRelay", () => this.activateView());
-    this.addCommand({ id: "open-noterelay", name: "打开多平台排版预览", callback: () => this.activateView() });
-    this.addCommand({ id: "open-noterelay-settings", name: "打开账号与排版设置", callback: () => {
+    this.addRibbonIcon("send", "打开 NoteRelay", () => void this.activateView());
+    this.addCommand({ id: "open-preview", name: "打开多平台排版预览", callback: () => void this.activateView() });
+    this.addCommand({ id: "open-settings", name: "打开账号与排版设置", callback: () => {
       openPluginSettings(this.app, this.manifest.id);
     } });
   }
-
-  onunload(): void { this.app.workspace.detachLeavesOfType(NOTERELAY_VIEW); }
 
   async activateView(): Promise<void> {
     let leaf: WorkspaceLeaf | undefined = this.app.workspace.getLeavesOfType(NOTERELAY_VIEW)[0];
@@ -29,7 +27,7 @@ export default class NoteRelayPlugin extends Plugin {
       leaf = this.app.workspace.getRightLeaf(false) ?? undefined;
       await leaf?.setViewState({ type: NOTERELAY_VIEW, active: true });
     }
-    if (leaf) this.app.workspace.revealLeaf(leaf);
+    if (leaf) await this.app.workspace.revealLeaf(leaf);
   }
 
   async loadSettings(): Promise<void> {

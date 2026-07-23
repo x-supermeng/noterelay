@@ -1,6 +1,7 @@
 import MarkdownIt from "markdown-it";
 import { replaceAccountVariables } from "../../core/accountVariables";
 import { copyRichHtml } from "../../core/clipboard";
+import { createSanitizedHost, setSanitizedHtml } from "../../core/dom";
 import { escapeHtml } from "../../core/html";
 import type { RenderContext } from "../../types";
 import type { PlatformAdapter } from "../platform";
@@ -37,28 +38,33 @@ export class XAdapter implements PlatformAdapter {
 
   render(context: RenderContext): HTMLElement {
     const result = buildXArticle(context, "preview");
-    const root = document.createElement("article");
+    const root = createEl("article");
     const tokens = context.theme.tokens;
     root.className = "noterelay-x noterelay-themed";
-    root.style.cssText = `max-width:${tokens.contentWidth}px;border:1px solid ${tokens.border};border-radius:${tokens.radius}px;background:${tokens.surface};color:${tokens.text};font-family:${tokens.fontFamily};font-size:${tokens.baseFontSize}px;line-height:${tokens.lineHeight};--nr-x-muted:${tokens.muted};--nr-x-border:${tokens.border};--nr-x-accent:${tokens.accent};`;
+    root.setCssProps({
+      "--nr-x-width": `${tokens.contentWidth}px`, "--nr-x-radius": `${tokens.radius}px`,
+      "--nr-x-surface": tokens.surface, "--nr-x-text": tokens.text, "--nr-x-font": tokens.fontFamily,
+      "--nr-x-font-size": `${tokens.baseFontSize}px`, "--nr-x-line-height": String(tokens.lineHeight),
+      "--nr-x-muted": tokens.muted, "--nr-x-border": tokens.border, "--nr-x-accent": tokens.accent
+    });
 
-    const meta = document.createElement("header");
+    const meta = createEl("header");
     meta.className = "noterelay-x-account";
     meta.textContent = `${context.account?.name ?? "未选择账号"}${context.account?.handle ? `  ${context.account.handle}` : ""}`;
-    const content = document.createElement("section");
+    const content = createEl("section");
     content.className = "noterelay-x-article";
-    content.innerHTML = result.html;
+    setSanitizedHtml(content, result.html);
     root.append(meta, content);
 
-    const mediaPanel = document.createElement("aside");
+    const mediaPanel = createEl("aside");
     mediaPanel.className = "noterelay-x-media-panel";
-    const title = document.createElement("strong");
+    const title = createEl("strong");
     title.textContent = result.media.length ? `媒体清单 · ${result.media.length} 项需在 X 中原生添加` : "未检测到需要单独添加的媒体";
     mediaPanel.appendChild(title);
     if (result.media.length) {
-      const list = document.createElement("ol");
+      const list = createEl("ol");
       for (const item of result.media) {
-        const row = document.createElement("li");
+        const row = createEl("li");
         row.textContent = `${item.type} · ${item.label} · ${item.source}`;
         list.appendChild(row);
       }
@@ -120,15 +126,18 @@ function uniqueMedia(items: XMediaItem[]): XMediaItem[] {
 }
 
 function convertTablesToLists(html: string): string {
-  const host = document.createElement("div");
-  host.innerHTML = html;
+  const host = createSanitizedHost(html);
   for (const table of Array.from(host.querySelectorAll("table"))) {
     const headers = Array.from(table.querySelectorAll("thead th")).map((cell) => cell.textContent?.trim() || "项目");
-    const list = document.createElement("ul");
+    const list = createEl("ul");
     for (const row of Array.from(table.querySelectorAll("tbody tr"))) {
       const values = Array.from(row.querySelectorAll("td")).map((cell) => cell.textContent?.trim() || "");
-      const item = document.createElement("li");
-      item.innerHTML = values.map((value, index) => `<strong>${escapeHtml(headers[index] || `字段 ${index + 1}`)}：</strong>${escapeHtml(value)}`).join(" · ");
+      const item = createEl("li");
+      values.forEach((value, index) => {
+        if (index) item.appendText(" · ");
+        item.createEl("strong", { text: `${headers[index] || `字段 ${index + 1}`}：` });
+        item.appendText(value);
+      });
       list.appendChild(item);
     }
     table.replaceWith(list);
@@ -137,24 +146,22 @@ function convertTablesToLists(html: string): string {
 }
 
 function applyCopySafeStructure(html: string): string {
-  const host = document.createElement("article");
-  host.innerHTML = html;
-  host.querySelectorAll("h1").forEach((node) => node.setAttribute("style", "font-size:32px;line-height:1.2;margin:0 0 20px;font-weight:700"));
-  host.querySelectorAll("h2").forEach((node) => node.setAttribute("style", "font-size:24px;line-height:1.3;margin:28px 0 12px;font-weight:700"));
-  host.querySelectorAll("h3").forEach((node) => node.setAttribute("style", "font-size:19px;line-height:1.35;margin:22px 0 10px;font-weight:700"));
-  host.querySelectorAll("p").forEach((node) => node.setAttribute("style", "margin:0 0 14px;line-height:1.65"));
-  host.querySelectorAll("ul,ol").forEach((node) => node.setAttribute("style", "margin:0 0 16px;padding-left:24px"));
-  host.querySelectorAll("li").forEach((node) => node.setAttribute("style", "margin:0 0 7px;line-height:1.55"));
-  host.querySelectorAll("blockquote").forEach((node) => node.setAttribute("style", "margin:16px 0;padding:2px 0 2px 16px;border-left:3px solid #8b98a5"));
-  host.querySelectorAll("a").forEach((node) => node.setAttribute("style", "color:#1d9bf0;text-decoration:underline"));
-  host.querySelectorAll("figure").forEach((node) => node.setAttribute("style", "margin:18px 0"));
-  host.querySelectorAll("img").forEach((node) => node.setAttribute("style", "display:block;max-width:100%;height:auto"));
+  const host = createSanitizedHost(html, "article");
+  host.querySelectorAll<HTMLElement>("h1").forEach((node) => node.setCssStyles({ fontSize: "32px", lineHeight: "1.2", margin: "0 0 20px", fontWeight: "700" }));
+  host.querySelectorAll<HTMLElement>("h2").forEach((node) => node.setCssStyles({ fontSize: "24px", lineHeight: "1.3", margin: "28px 0 12px", fontWeight: "700" }));
+  host.querySelectorAll<HTMLElement>("h3").forEach((node) => node.setCssStyles({ fontSize: "19px", lineHeight: "1.35", margin: "22px 0 10px", fontWeight: "700" }));
+  host.querySelectorAll<HTMLElement>("p").forEach((node) => node.setCssStyles({ margin: "0 0 14px", lineHeight: "1.65" }));
+  host.querySelectorAll<HTMLElement>("ul,ol").forEach((node) => node.setCssStyles({ margin: "0 0 16px", paddingLeft: "24px" }));
+  host.querySelectorAll<HTMLElement>("li").forEach((node) => node.setCssStyles({ margin: "0 0 7px", lineHeight: "1.55" }));
+  host.querySelectorAll<HTMLElement>("blockquote").forEach((node) => node.setCssStyles({ margin: "16px 0", padding: "2px 0 2px 16px", borderLeft: "3px solid #8b98a5" }));
+  host.querySelectorAll<HTMLElement>("a").forEach((node) => node.setCssStyles({ color: "#1d9bf0", textDecoration: "underline" }));
+  host.querySelectorAll<HTMLElement>("figure").forEach((node) => node.setCssStyles({ margin: "18px 0" }));
+  host.querySelectorAll<HTMLElement>("img").forEach((node) => node.setCssStyles({ display: "block", maxWidth: "100%", height: "auto" }));
   return host.innerHTML;
 }
 
 function htmlToPlainText(html: string): string {
-  const host = document.createElement("div");
-  host.innerHTML = html;
+  const host = createSanitizedHost(html);
   host.querySelectorAll("h1,h2,h3,p,blockquote,li,figure").forEach((node) => node.append("\n"));
   return (host.textContent ?? "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }

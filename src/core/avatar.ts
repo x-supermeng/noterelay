@@ -11,7 +11,7 @@ export async function normalizeAvatar(file: File): Promise<string> {
     if (Math.min(bitmap.width, bitmap.height) < AVATAR_MIN_EDGE) {
       throw new Error(`头像尺寸过小，宽和高都不能少于 ${AVATAR_MIN_EDGE} 像素`);
     }
-    const canvas = document.createElement("canvas");
+    const canvas = createEl("canvas");
     canvas.width = AVATAR_OUTPUT_SIZE;
     canvas.height = AVATAR_OUTPUT_SIZE;
     const context = canvas.getContext("2d");

@@ -1,9 +1,10 @@
 import { copyRichHtml } from "../../core/clipboard";
+import { setSanitizedHtml } from "../../core/dom";
 import type { RenderContext } from "../../types";
 import type { PlatformAdapter } from "../platform";
-import { inlineCustomCss } from "./wenote/cssInliner";
 import { isBuiltInTheme } from "./wenote/themeCss";
 import type { BuiltInTheme, RenderResult } from "./wenote/types";
+import { makeHtmlWeChatCompatible } from "./wenote/wechatCompat";
 import { renderWechatHtml } from "./wenote/wechatRenderer";
 
 export class WechatAdapter implements PlatformAdapter {
@@ -12,26 +13,25 @@ export class WechatAdapter implements PlatformAdapter {
 
   render(context: RenderContext): HTMLElement {
     const result = renderWenote(context);
-    const root = document.createElement("article");
+    const root = createEl("article");
     root.className = "noterelay-wechat noterelay-themed";
     if (result.warnings.length) {
-      const warning = document.createElement("aside");
+      const warning = createEl("aside");
       warning.className = "noterelay-wechat-warning";
       warning.textContent = "文章包含本地图片，复制到公众号后请检查图片是否完整显示。";
       root.appendChild(warning);
     }
-    const preview = document.createElement("div");
+    const preview = createDiv();
     preview.className = "noterelay-wechat-preview";
-    preview.innerHTML = result.html;
+    setSanitizedHtml(preview, result.html);
     root.appendChild(preview);
-    appendPreviewCss(root, context.theme.customCss);
     return root;
   }
 
   async copy(context: RenderContext): Promise<string> {
     const result = renderWenote(context);
     const wrapped = `<article class="noterelay-themed">${result.html}</article>`;
-    const html = inlineCustomCss(wrapped, context.theme.customCss, { safeMode: true, stripInternalAttrs: true });
+    const html = makeHtmlWeChatCompatible(wrapped, { safeMode: true, stripInternalAttrs: true });
     await copyRichHtml(html, result.plainText);
     return result.warnings.length ? "公众号文章已复制；请在编辑器中检查本地图片" : "公众号文章已复制";
   }
@@ -51,8 +51,8 @@ function renderWenote(context: RenderContext): RenderResult {
     articleVariables,
     autoSignature: true,
     autoKeywordUnderline: true,
-    customCss: context.theme.customCss,
-    useCustomCss: Boolean(context.theme.customCss.trim()),
+    customCss: "",
+    useCustomCss: false,
     safeMode: true,
     resolveImageSrc: context.resolveImageSrc
   });
@@ -81,11 +81,4 @@ function serializeAccountVariables(context: RenderContext): string {
 
 function resolveWenoteTheme(themeId: string): BuiltInTheme {
   return isBuiltInTheme(themeId) ? themeId : "moyu-green";
-}
-
-function appendPreviewCss(root: HTMLElement, css: string): void {
-  if (!css.trim()) return;
-  const style = document.createElement("style");
-  style.textContent = css;
-  root.appendChild(style);
 }
