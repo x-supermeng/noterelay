@@ -175,8 +175,6 @@ styles.css
 - `main.js`
 - `manifest.json`
 - `styles.css`
-- `noterelay-版本号.zip`
-- `SHA256SUMS`
 
 例如发布 `0.1.0`：
 
@@ -230,4 +228,4 @@ MIT 许可的第三方部分仍保留其原始 MIT 版权声明；详见 [THIRD_
 
 ### 公众号：
 
-<img src="assets/wechat-official-account.png" alt="超级猛微信公众号二维码" width="720">
+<img src="https://raw.githubusercontent.com/x-supermeng/noterelay/main/assets/wechat-official-account.png" alt="超级猛微信公众号二维码" width="720">

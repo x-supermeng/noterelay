@@ -2,7 +2,7 @@
 
 > Write once in Markdown, then preview and copy for WeChat Official Accounts, Xiaohongshu, and X.
 
-[简体中文](README.zh-CN.md)
+[简体中文说明](https://github.com/x-supermeng/noterelay/blob/main/README.zh-CN.md)
 
 ![Desktop](https://img.shields.io/badge/desktop-supported-7C3AED)
 ![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-green)
@@ -77,3 +77,13 @@ The check command performs TypeScript validation, the official Obsidian plugin l
 ## License
 
 NoteRelay is licensed under the [GNU Affero General Public License v3.0 or later](LICENSE). Third-party notices and upstream attribution are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Follow the author
+
+### Personal WeChat
+
+<img src="https://blog-oss.x-qu.com/blog/20260723181509936.png" alt="Personal WeChat QR code" width="224">
+
+### WeChat Official Account
+
+<img src="https://raw.githubusercontent.com/x-supermeng/noterelay/main/assets/wechat-official-account.png" alt="Super Meng WeChat Official Account QR code" width="720">
