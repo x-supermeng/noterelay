@@ -1,7 +1,7 @@
 {
   "id": "noterelay",
   "name": "NoteRelay",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "minAppVersion": "1.5.0",
   "description": "将 Obsidian 笔记排版后复制到公众号、小红书和 X。",
   "author": "NoteRelay Contributors",
