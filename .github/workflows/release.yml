@@ -71,12 +71,11 @@ jobs:
             cd release
             zip -r "noterelay-${GITHUB_REF_NAME}.zip" noterelay
           )
-          sha256sum \
-            main.js \
-            manifest.json \
-            styles.css \
-            "release/noterelay-${GITHUB_REF_NAME}.zip" \
-            > SHA256SUMS
+          sha256sum main.js manifest.json styles.css > SHA256SUMS
+          (
+            cd release
+            sha256sum "noterelay-${GITHUB_REF_NAME}.zip" >> ../SHA256SUMS
+          )
 
       - name: Create GitHub Release
         env:
