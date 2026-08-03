@@ -18,7 +18,7 @@ export class WechatAdapter implements PlatformAdapter {
     if (result.warnings.length) {
       const warning = createEl("aside");
       warning.className = "noterelay-wechat-warning";
-      warning.textContent = "文章包含本地图片，复制到公众号后请检查图片是否完整显示。";
+      warning.textContent = "文章包含本地图片，复制时会将可读取的图片一并写入。";
       root.appendChild(warning);
     }
     const preview = createDiv();
@@ -31,10 +31,28 @@ export class WechatAdapter implements PlatformAdapter {
   async copy(context: RenderContext): Promise<string> {
     const result = renderWenote(context);
     const wrapped = `<article class="noterelay-themed">${result.html}</article>`;
-    const html = makeHtmlWeChatCompatible(wrapped, { safeMode: true, stripInternalAttrs: true });
+    const portableHtml = await inlineLocalImages(wrapped, context);
+    const html = makeHtmlWeChatCompatible(portableHtml, { safeMode: true, stripInternalAttrs: true });
     await copyRichHtml(html, result.plainText);
-    return result.warnings.length ? "公众号文章已复制；请在编辑器中检查本地图片" : "公众号文章已复制";
+    return "公众号文章已复制";
   }
+}
+
+async function inlineLocalImages(html: string, context: RenderContext): Promise<string> {
+  const host = createDiv();
+  setSanitizedHtml(host, html);
+  for (const image of Array.from(host.querySelectorAll<HTMLImageElement>("img"))) {
+    const source = image.dataset.noterelaySource;
+    if (!source || /^(?:https?:|data:)/i.test(source)) {
+      image.removeAttribute("data-noterelay-source");
+      continue;
+    }
+    const dataUrl = await context.resolveImageDataUrl?.(source);
+    if (!dataUrl) throw new Error(`无法读取本地图片：${source}`);
+    image.src = dataUrl;
+    image.removeAttribute("data-noterelay-source");
+  }
+  return host.innerHTML;
 }
 
 function renderWenote(context: RenderContext): RenderResult {
@@ -67,10 +85,6 @@ function serializeAccountVariables(context: RenderContext): string {
     ["账号介绍", account?.signature],
     ["accountBio", account?.signature],
     ["简介", account?.signature],
-    ["账号ID", account?.handle],
-    ["handle", account?.handle],
-    ["账号头像", account?.avatarUrl],
-    ["avatar", account?.avatarUrl],
     ...Object.entries(account?.variables ?? {})
   ];
   return entries

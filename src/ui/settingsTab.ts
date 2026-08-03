@@ -2,7 +2,13 @@ import { App, Notice, PluginSettingTab, Setting } from "obsidian";
 import type NoteRelayPlugin from "../main";
 import { AVATAR_ALLOWED_TYPES, AVATAR_MAX_FILE_BYTES, AVATAR_OUTPUT_SIZE, normalizeAvatar } from "../core/avatar";
 import { PLATFORM_IDS, PLATFORM_LABELS } from "../core/platforms";
-import type { SocialAccount } from "../types";
+import type { PlatformId, SocialAccount } from "../types";
+
+const ACCOUNT_FIELD_USAGE: Record<PlatformId, { handle: boolean; avatar: boolean; signature: boolean }> = {
+  wechat: { handle: false, avatar: false, signature: true },
+  rednote: { handle: true, avatar: true, signature: true },
+  x: { handle: true, avatar: false, signature: true }
+};
 
 export class NoteRelaySettingTab extends PluginSettingTab {
   constructor(app: App, private readonly plugin: NoteRelayPlugin) {
@@ -44,6 +50,7 @@ export class NoteRelaySettingTab extends PluginSettingTab {
     const card = parent.createDiv({ cls: "noterelay-account-card" });
     const isRednote = account.platform === "rednote";
     const isX = account.platform === "x";
+    const fields = ACCOUNT_FIELD_USAGE[account.platform];
     const heading = new Setting(card).setName(account.name || "未命名账号").setDesc(account.enabled ? "已启用" : "已停用");
     heading.addToggle((toggle) => toggle.setValue(account.enabled).setTooltip("是否在预览页显示").onChange(async (value) => { account.enabled = value; await this.plugin.saveSettings(); this.display(); }));
     heading.addButton((button) => button.setWarning().setButtonText("删除").onClick(async () => {
@@ -52,14 +59,16 @@ export class NoteRelaySettingTab extends PluginSettingTab {
     }));
     new Setting(card).setName(isRednote ? "博主名称" : isX ? "X 昵称" : "账号名称").setDesc("用于署名和模板变量")
       .addText((text) => text.setPlaceholder(isRednote ? "例如：超级猛" : isX ? "例如：NoteRelay" : "账号名称").setValue(account.name).onChange(async (value) => { account.name = value; await this.plugin.saveSettings(); }));
-    new Setting(card).setName(isRednote ? "博主 ID" : isX ? "X 用户名 / ID" : "账号 ID")
-      .setDesc(isRednote ? "小红书 ID 为空时不会在卡片中显示" : isX ? "建议填写 @ 开头的用户名，例如 @noterelay" : "用于区分账号和替换变量")
-      .addText((text) => text.setPlaceholder(isRednote ? "例如：xiaohongshu_888" : isX ? "例如：@noterelay" : "@handle / ID").setValue(account.handle).onChange(async (value) => { account.handle = value; await this.plugin.saveSettings(); }));
-    new Setting(card).setName(isX ? "X 头像" : "头像").setDesc("建议使用 1:1 方图，至少 64×64；本地图片最大 8 MB，上传后自动居中裁剪并压缩为 256×256。支持 JPG、PNG、WebP、GIF（取首帧）")
-      .addText((text) => text.setPlaceholder("https://…").setValue(account.avatarUrl).onChange(async (value) => { account.avatarUrl = value; await this.plugin.saveSettings(); }))
-      .addButton((button) => button.setButtonText("选择图片").onClick(() => this.chooseAvatar(account)));
-    new Setting(card).setName(isRednote ? "博主简介 / 宣传语" : isX ? "X 个人简介 / 文末签名" : "账号介绍 / 签名")
-      .addTextArea((area) => area.setValue(account.signature).setPlaceholder(isRednote ? "显示在卡片底部，例如：专注 AI 效率与创作" : isX ? "例如：关注 AI、效率工具与独立开发；复制 X 长文时显示在末尾" : "复制内容末尾显示的签名").onChange(async (value) => { account.signature = value; await this.plugin.saveSettings(); }));
+    if (fields.handle) {
+      new Setting(card).setName(isRednote ? "博主 ID" : "X 用户名 / ID")
+        .setDesc(isRednote ? "小红书 ID 为空时不会在卡片中显示" : "显示在 X 预览顶部，建议填写 @ 开头的用户名，例如 @noterelay")
+        .addText((text) => text.setPlaceholder(isRednote ? "例如：xiaohongshu_888" : "例如：@noterelay").setValue(account.handle).onChange(async (value) => { account.handle = value; await this.plugin.saveSettings(); }));
+    }
+    if (fields.avatar) this.renderAvatarSetting(card, account);
+    if (fields.signature) {
+      new Setting(card).setName(isRednote ? "博主简介 / 宣传语" : isX ? "X 个人简介 / 文末签名" : "账号介绍 / 签名")
+        .addTextArea((area) => area.setValue(account.signature).setPlaceholder(isRednote ? "显示在卡片底部，例如：专注 AI 效率与创作" : isX ? "例如：关注 AI、效率工具与独立开发；复制 X 长文时显示在末尾" : "复制内容末尾显示的签名").onChange(async (value) => { account.signature = value; await this.plugin.saveSettings(); }));
+    }
     const variablesSetting = new Setting(card)
       .setName(isX ? "X 自定义变量（环境变量）" : "自定义变量")
       .setDesc("每行一个“变量名=值”；文章和海报模板中使用 {{变量名}}，未填写时保留原占位符")
@@ -73,6 +82,32 @@ export class NoteRelaySettingTab extends PluginSettingTab {
           await this.plugin.saveSettings();
         }));
     variablesSetting.settingEl.addClass("noterelay-account-variables");
+  }
+
+  private renderAvatarSetting(card: HTMLElement, account: SocialAccount): void {
+    const setting = new Setting(card).setName("头像").setDesc("用于小红书卡片头像。建议使用 1:1 方图，至少 64×64；本地图片最大 8 MB，上传后自动居中裁剪并压缩为 256×256。");
+    const preview = setting.controlEl.createEl("img", {
+      cls: "noterelay-avatar-preview",
+      attr: { alt: "当前头像预览" }
+    });
+    preview.addEventListener("load", () => preview.removeClass("is-invalid"));
+    preview.addEventListener("error", () => preview.addClass("is-invalid"));
+    this.updateAvatarPreview(preview, account.avatarUrl);
+    setting
+      .addText((text) => text.setPlaceholder("https://…").setValue(account.avatarUrl).onChange(async (value) => {
+        account.avatarUrl = value;
+        this.updateAvatarPreview(preview, value);
+        await this.plugin.saveSettings();
+      }))
+      .addButton((button) => button.setButtonText("选择图片").onClick(() => this.chooseAvatar(account)));
+  }
+
+  private updateAvatarPreview(preview: HTMLImageElement, source: string): void {
+    const value = source.trim();
+    preview.toggleClass("is-visible", Boolean(value));
+    preview.toggleClass("is-invalid", false);
+    if (value) preview.src = value;
+    else preview.removeAttribute("src");
   }
 
   private chooseAvatar(account: SocialAccount): void {

@@ -1,4 +1,7 @@
 import { App, Modal, setIcon } from "obsidian";
+import wechatSponsorQrDataUrl from "../../assets/wechat-sponsor-qr.png";
+
+const SUPPORTERS_LIST_URL = "https://github.com/x-supermeng/noterelay/blob/main/docs/Support.zh-CN.md";
 
 export class TutorialModal extends Modal {
   constructor(app: App) { super(app); }
@@ -54,6 +57,10 @@ export class AboutModal extends Modal {
     const qrcodes = this.contentEl.createDiv({ cls: "noterelay-about-qrcodes" });
     this.createQrCode(qrcodes, "个人微信", "扫码添加作者微信", "https://blog-oss.x-qu.com/blog/20260723181509936.png", "is-personal");
     this.createQrCode(qrcodes, "微信公众号", "扫码关注公众号「超级猛」", "https://blog-oss.x-qu.com/blog/20260723181218073.png", "is-official");
+    this.createQrCode(qrcodes, "微信打赏", "如果 NoteRelay 对你有帮助，欢迎扫码支持持续维护。", wechatSponsorQrDataUrl, "is-sponsor", {
+      label: "查看打赏名单",
+      url: SUPPORTERS_LIST_URL
+    });
 
     const badges = this.contentEl.createDiv({ cls: "noterelay-about-badges" });
     badges.createSpan({ text: "超级猛出品" });
@@ -61,7 +68,14 @@ export class AboutModal extends Modal {
     badges.createSpan({ text: "公众号 · 小红书 · X" });
   }
 
-  private createQrCode(container: HTMLElement, title: string, description: string, imageUrl: string, variant: "is-personal" | "is-official"): void {
+  private createQrCode(
+    container: HTMLElement,
+    title: string,
+    description: string,
+    imageUrl: string,
+    variant: "is-personal" | "is-official" | "is-sponsor",
+    link?: { label: string; url: string }
+  ): void {
     const card = container.createDiv({ cls: `noterelay-about-qr-card ${variant}` });
     card.createEl("strong", { text: title });
     card.createEl("img", {
@@ -72,5 +86,15 @@ export class AboutModal extends Modal {
       }
     });
     card.createSpan({ text: description });
+    if (link) {
+      card.createEl("a", {
+        text: link.label,
+        attr: {
+          href: link.url,
+          target: "_blank",
+          rel: "noopener noreferrer"
+        }
+      });
+    }
   }
 }

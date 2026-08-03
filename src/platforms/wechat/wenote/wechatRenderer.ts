@@ -391,7 +391,7 @@ function renderImage(block: Extract<ParsedBlock, { type: "image" }>, context: Re
   const margin = block.caption ? "0 10px 8px" : "0 10px 28px";
   return `<section data-wenote-block="image" style="border:1px solid ${escapeAttr(context.themeInfo.border)};padding:4px;margin:${margin};">
   <section style="margin:0;overflow:hidden;">
-    <span leaf=""><img src="${escapeAttr(src)}" style="max-width:100%;height:auto;display:block;margin:0 auto;"></span>
+    <span leaf=""><img src="${escapeAttr(src)}" data-noterelay-source="${escapeAttr(block.src)}" style="max-width:100%;height:auto;display:block;margin:0 auto;"></span>
   </section>
   ${isGif ? `<p style="margin:8px 0 0;text-align:center;">${leaf("GIF 动图", `display:inline-block;padding:2px 8px;border-radius:999px;background:${context.themeInfo.light};color:${context.themeInfo.accent};font-size:12px;font-weight:800;`)}</p>` : ""}
   </section>

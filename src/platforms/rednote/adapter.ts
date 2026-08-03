@@ -9,12 +9,14 @@ import { escapeAttr, escapeHtml } from "../../core/html";
 import { blobToDataUrl } from "../../core/imageData";
 import type { RenderContext, RednoteTemplateId } from "../../types";
 import type { PlatformAdapter } from "../platform";
-import { paginateByCapacity, splitByHeading } from "./paginate";
+import { contentOverflows, firstBodyNode, movableContentNodes, splitElementToFit } from "./domPaginate";
+import { splitByHeading } from "./paginate";
 import { REDNOTE_IMAGE_SIZE } from "./presets";
 
 const markdown = new MarkdownIt({ html: false, linkify: true, typographer: true });
 const PREVIEW_WIDTH = 450;
 const TRANSPARENT_PIXEL = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
+const layoutPromises = new WeakMap<HTMLElement, Promise<void>>();
 const defaultImageRenderer = markdown.renderer.rules.image ?? ((tokens, index, options, _env, self) => self.renderToken(tokens, index, options));
 markdown.renderer.rules.image = (tokens, index, options, env: { resolveImageSrc?: (src: string) => string }, self) => {
   const srcIndex = tokens[index].attrIndex("src");
@@ -34,12 +36,10 @@ export class RednoteAdapter implements PlatformAdapter {
   label = "小红书";
 
   render(context: RenderContext): HTMLElement {
-    const { note, account, theme, settings } = context;
-    const tokens = theme.tokens;
+    const { note, account, settings } = context;
     const imageSize = REDNOTE_IMAGE_SIZE;
     const resolvedMarkdown = replaceAccountVariables(note.markdown, account);
-    const sections = splitByHeading(resolvedMarkdown, settings.rednoteSplitHeading);
-    const pages = paginateByCapacity(sections, settings.rednoteFontSize, imageSize.width / imageSize.height, settings.rednoteTemplateId);
+    const pages = splitByHeading(resolvedMarkdown, settings.rednoteSplitHeading);
     const previewHeight = Math.round(PREVIEW_WIDTH * imageSize.height / imageSize.width);
     const root = createDiv();
     root.className = `noterelay-rednote noterelay-themed is-template-${settings.rednoteTemplateId}`;
@@ -47,35 +47,7 @@ export class RednoteAdapter implements PlatformAdapter {
 
     const cards = createDiv();
     cards.className = "noterelay-rednote-cards";
-    pages.forEach((page, index) => {
-      const card = createEl("article");
-      card.className = `noterelay-rednote-card red-image-preview${index === 0 ? " is-active" : ""}`;
-      card.dataset.cardIndex = String(index);
-      card.dataset.exportWidth = String(imageSize.width);
-      card.dataset.exportHeight = String(imageSize.height);
-      card.setCssProps({
-        "--nr-card-width": `${PREVIEW_WIDTH}px`,
-        "--nr-card-height": `${previewHeight}px`,
-        "--nr-card-padding": `${tokens.cardPadding}px`,
-        "--nr-card-background": settings.rednoteBackgroundImage ? "transparent" : tokens.background,
-        "--nr-card-text": tokens.text,
-        "--nr-card-font": settings.rednoteFontFamily,
-        "--nr-card-font-size": `${settings.rednoteFontSize}px`,
-        "--nr-card-line-height": String(tokens.lineHeight),
-        "--nr-card-radius": `${tokens.radius}px`,
-        "--nr-accent": tokens.accent,
-        "--nr-surface": tokens.surface,
-        "--nr-border": tokens.border,
-        "--nr-muted": tokens.muted,
-        "--nr-title": tokens.title ?? tokens.text,
-        "--nr-code": tokens.code ?? tokens.surface,
-        "--nr-quote-background": tokens.quoteBackground ?? "transparent",
-        "--nr-card-shadow": tokens.glow ?? "0 4px 12px rgba(0,0,0,.1)"
-      });
-      const background = renderCardBackground(settings.rednoteBackgroundImage, settings.rednoteBackgroundScale, settings.rednoteBackgroundPosition);
-      setSanitizedHtml(card, `${background}${renderCardHeader(settings.rednoteTemplateId, account?.name ?? "创作者", account?.handle ?? "", account?.avatarUrl ?? "")}<section class="red-preview-content"><main class="noterelay-card-content red-content-section red-section-active">${markdown.render(page, { resolveImageSrc: context.resolveImageSrc })}</main></section>${renderCardFooter(settings.rednoteTemplateId, account?.signature || "夜半过后，光明便启程", account?.handle || "欢迎关注", account?.name || "创作者")}`);
-      cards.appendChild(card);
-    });
+    pages.forEach((page, index) => cards.appendChild(this.createCard(page, index, index, context, previewHeight)));
     const copyButtonHost = createDiv();
     setSanitizedHtml(copyButtonHost, copyIconButton());
     cards.append(...Array.from(copyButtonHost.childNodes));
@@ -86,31 +58,39 @@ export class RednoteAdapter implements PlatformAdapter {
     nav.addEventListener("click", (event) => {
       const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-direction]");
       if (!button) return;
+      const total = cards.querySelectorAll("[data-card-index]").length;
       const current = Number(root.dataset.activeIndex || 0);
-      const next = button.dataset.direction === "next" ? Math.min(pages.length - 1, current + 1) : Math.max(0, current - 1);
+      const next = button.dataset.direction === "next" ? Math.min(total - 1, current + 1) : Math.max(0, current - 1);
       root.dataset.activeIndex = String(next);
       cards.querySelectorAll<HTMLElement>("[data-card-index]").forEach((item, itemIndex) => item.toggleClass("is-active", itemIndex === next));
       const label = nav.querySelector("span");
-      if (label) label.textContent = `${next + 1} / ${pages.length}`;
-      this.updateNavigation(nav, next, pages.length);
+      if (label) label.textContent = `${next + 1} / ${total}`;
+      this.updateNavigation(nav, next, total);
     });
     this.updateNavigation(nav, 0, pages.length);
     root.append(cards, nav);
+    root.querySelectorAll<HTMLImageElement>("img").forEach((image) => {
+      if (!image.complete) image.addEventListener("load", () => void this.ensureLayout(root, context).catch(() => undefined), { once: true });
+    });
+    window.requestAnimationFrame(() => void this.ensureLayout(root, context).catch(() => undefined));
     return root;
   }
 
   async copy(context: RenderContext, root: HTMLElement): Promise<string> {
+    await this.ensureLayout(root, context);
     await copyPng(await this.renderCurrentPng(root, context));
     return "当前小红书卡片已复制为 PNG";
   }
 
   async downloadCurrent(context: RenderContext, root: HTMLElement): Promise<string> {
+    await this.ensureLayout(root, context);
     const active = Number(root.dataset.activeIndex || 0);
     downloadDataUrl(await this.renderCurrentPng(root, context), `${safeName(context.note.title)}-${active + 1}.png`);
     return "当前页已下载";
   }
 
   async downloadAll(context: RenderContext, root: HTMLElement): Promise<string> {
+    await this.ensureLayout(root, context);
     const cards = Array.from(root.querySelectorAll<HTMLElement>(".noterelay-rednote-card"));
     if (!cards.length) throw new Error("没有可导出的卡片");
     const files: Record<string, Uint8Array> = {};
@@ -129,6 +109,138 @@ export class RednoteAdapter implements PlatformAdapter {
     const card = root.querySelector<HTMLElement>(".noterelay-rednote-card.is-active");
     if (!card) throw new Error("找不到当前小红书卡片");
     return this.renderCardPng(card, context);
+  }
+
+  private createCard(page: string, index: number, sectionIndex: number, context: RenderContext, previewHeight: number): HTMLElement {
+    const { account, settings, theme } = context;
+    const tokens = theme.tokens;
+    const imageSize = REDNOTE_IMAGE_SIZE;
+    const card = createEl("article");
+    card.className = `noterelay-rednote-card red-image-preview${index === 0 ? " is-active" : ""}`;
+    card.dataset.cardIndex = String(index);
+    card.dataset.sectionIndex = String(sectionIndex);
+    card.dataset.exportWidth = String(imageSize.width);
+    card.dataset.exportHeight = String(imageSize.height);
+    card.setCssProps({
+      "--nr-card-width": `${PREVIEW_WIDTH}px`,
+      "--nr-card-height": `${previewHeight}px`,
+      "--nr-card-padding": `${tokens.cardPadding}px`,
+      "--nr-card-background": settings.rednoteBackgroundImage ? "transparent" : tokens.background,
+      "--nr-card-text": tokens.text,
+      "--nr-card-font": settings.rednoteFontFamily,
+      "--nr-card-font-size": `${settings.rednoteFontSize}px`,
+      "--nr-card-line-height": String(tokens.lineHeight),
+      "--nr-card-radius": `${tokens.radius}px`,
+      "--nr-accent": tokens.accent,
+      "--nr-surface": tokens.surface,
+      "--nr-border": tokens.border,
+      "--nr-muted": tokens.muted,
+      "--nr-title": tokens.title ?? tokens.text,
+      "--nr-code": tokens.code ?? tokens.surface,
+      "--nr-quote-background": tokens.quoteBackground ?? "transparent",
+      "--nr-card-shadow": tokens.glow ?? "0 4px 12px rgba(0,0,0,.1)"
+    });
+    const background = renderCardBackground(settings.rednoteBackgroundImage, settings.rednoteBackgroundScale, settings.rednoteBackgroundPosition);
+    setSanitizedHtml(card, `${background}${renderCardHeader(settings.rednoteTemplateId, account?.name ?? "创作者", account?.handle ?? "", account?.avatarUrl ?? "")}<section class="red-preview-content"><main class="noterelay-card-content red-content-section red-section-active">${markdown.render(page, { resolveImageSrc: context.resolveImageSrc })}</main></section>${renderCardFooter(settings.rednoteTemplateId, account?.signature || "夜半过后，光明便启程", account?.handle || "欢迎关注", account?.name || "创作者")}`);
+    return card;
+  }
+
+  private ensureLayout(root: HTMLElement, context: RenderContext): Promise<void> {
+    const existing = layoutPromises.get(root);
+    if (existing) return existing;
+    const promise = (async () => {
+      if (!root.isConnected) await nextAnimationFrame();
+      await document.fonts?.ready;
+      await waitForImages(root);
+      this.balanceCards(root, context);
+    })();
+    layoutPromises.set(root, promise);
+    void promise.then(
+      () => { if (layoutPromises.get(root) === promise) layoutPromises.delete(root); },
+      () => { if (layoutPromises.get(root) === promise) layoutPromises.delete(root); }
+    );
+    return promise;
+  }
+
+  private balanceCards(root: HTMLElement, context: RenderContext): void {
+    const host = root.querySelector<HTMLElement>(".noterelay-rednote-cards");
+    const nav = root.querySelector<HTMLElement>(".noterelay-card-nav");
+    if (!host) return;
+    let cardIndex = 0;
+    let operations = 0;
+    while (cardIndex < host.querySelectorAll(".noterelay-rednote-card").length && operations < 500) {
+      const cards = Array.from(host.querySelectorAll<HTMLElement>(".noterelay-rednote-card"));
+      const card = cards[cardIndex];
+      card.addClass("is-measuring");
+      const content = card.querySelector<HTMLElement>(".noterelay-card-content");
+      this.applyContentSafeHeight(card);
+      while (content && contentOverflows(content) && operations < 500) {
+        operations += 1;
+        const bodyNodes = movableContentNodes(content);
+        if (!bodyNodes.length) break;
+        const last = bodyNodes[bodyNodes.length - 1];
+        let overflowNode: HTMLElement | undefined;
+        if (bodyNodes.length === 1) overflowNode = splitElementToFit(content, last);
+        if (!overflowNode) {
+          overflowNode = last;
+          overflowNode.remove();
+        }
+        const nextCard = this.ensureContinuationCard(host, card, context);
+        const nextContent = nextCard.querySelector<HTMLElement>(".noterelay-card-content");
+        if (!nextContent) break;
+        nextContent.insertBefore(overflowNode, firstBodyNode(nextContent));
+        const trailing = movableContentNodes(content).at(-1);
+        if (trailing && /^H[3-6]$/.test(trailing.tagName)) {
+          trailing.remove();
+          nextContent.insertBefore(trailing, firstBodyNode(nextContent));
+        }
+      }
+      card.removeClass("is-measuring");
+      cardIndex += 1;
+    }
+    const cards = Array.from(host.querySelectorAll<HTMLElement>(".noterelay-rednote-card"));
+    cards.forEach((card, index) => {
+      card.dataset.cardIndex = String(index);
+      card.toggleClass("is-active", index === Number(root.dataset.activeIndex || 0));
+    });
+    const active = Math.min(Number(root.dataset.activeIndex || 0), Math.max(0, cards.length - 1));
+    root.dataset.activeIndex = String(active);
+    const label = nav?.querySelector("span");
+    if (label) label.textContent = `${active + 1} / ${cards.length}`;
+    if (nav) this.updateNavigation(nav, active, cards.length);
+  }
+
+  private applyContentSafeHeight(card: HTMLElement): void {
+    const content = card.querySelector<HTMLElement>(".noterelay-card-content");
+    const footer = card.querySelector<HTMLElement>(".red-preview-footer");
+    if (!content || !footer) return;
+    footer.removeClass("is-wrapping");
+    if (footer.scrollWidth > footer.clientWidth + 1) footer.addClass("is-wrapping");
+    content.style.removeProperty("height");
+    const layoutHeight = content.clientHeight;
+    const footerSafeHeight = Math.floor(footer.getBoundingClientRect().top - content.getBoundingClientRect().top - 8);
+    content.style.height = `${Math.max(1, Math.min(layoutHeight, footerSafeHeight))}px`;
+  }
+
+  private ensureContinuationCard(host: HTMLElement, current: HTMLElement, context: RenderContext): HTMLElement {
+    const sectionIndex = current.dataset.sectionIndex || "0";
+    const next = current.nextElementSibling;
+    if (next instanceof HTMLElement && next.matches(".noterelay-rednote-card") && next.dataset.sectionIndex === sectionIndex) return next;
+    const total = host.querySelectorAll(".noterelay-rednote-card").length;
+    const previewHeight = Math.round(PREVIEW_WIDTH * REDNOTE_IMAGE_SIZE.height / REDNOTE_IMAGE_SIZE.width);
+    const card = this.createCard("", total, Number(sectionIndex), context, previewHeight);
+    card.removeClass("is-active");
+    const sourceHeading = current.querySelector<HTMLElement>(".noterelay-card-content > h1, .noterelay-card-content > h2");
+    const target = card.querySelector<HTMLElement>(".noterelay-card-content");
+    if (sourceHeading && target) {
+      const heading = sourceHeading.cloneNode(true) as HTMLElement;
+      const sectionCards = Array.from(host.querySelectorAll<HTMLElement>(`.noterelay-rednote-card[data-section-index="${sectionIndex}"]`));
+      const baseTitle = (sourceHeading.textContent || "").replace(/（续(?:\s*\d+)?）$/, "");
+      heading.textContent = `${baseTitle}（续${sectionCards.length > 1 ? ` ${sectionCards.length}` : ""}）`;
+      target.appendChild(heading);
+    }
+    host.insertBefore(card, next);
+    return card;
   }
 
   private async renderCardPng(card: HTMLElement, context: RenderContext): Promise<string> {
@@ -159,6 +271,10 @@ export class RednoteAdapter implements PlatformAdapter {
     if (prev) prev.disabled = active <= 0;
     if (next) next.disabled = active >= total - 1;
   }
+}
+
+function nextAnimationFrame(): Promise<void> {
+  return new Promise((resolve) => window.requestAnimationFrame(() => resolve()));
 }
 
 function renderCardHeader(template: RednoteTemplateId, name: string, handle: string, avatarUrl: string): string {

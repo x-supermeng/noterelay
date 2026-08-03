@@ -3,7 +3,7 @@
 > Write once in Markdown, then preview and copy for WeChat Official Accounts, Xiaohongshu, and X.
 
 ![Obsidian](https://img.shields.io/badge/Obsidian-Desktop-7C3AED?logo=obsidian&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.1.0-blue)
+![Version](https://img.shields.io/badge/version-0.1.4-blue)
 ![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-green)
 
 ## Overview
@@ -107,7 +107,11 @@ NoteRelay 当前仅支持桌面版 Obsidian。
 
 ## 账号与变量
 
-每个平台都可以配置多个账号，包括名称、账号 ID、头像、介绍或签名，以及自定义变量。
+每个平台都可以配置多个账号，并只显示实际参与该平台渲染的资料：
+
+- 公众号：账号名称、账号介绍/签名、自定义变量。
+- 小红书：博主名称、博主 ID、头像、简介/宣传语、自定义变量。
+- X：昵称、用户名/ID、文末签名、自定义变量。
 
 在设置中每行填写一个变量：
 
@@ -167,6 +171,17 @@ styles.css
 ```
 
 推荐使用独立测试 Vault，并通过软链接将构建产物映射到 `.obsidian/plugins/noterelay/`，以缩短调试循环。
+
+## ☕ 赞助与支持
+
+如果 NoteRelay 对你有帮助，并且希望支持项目持续维护与迭代，可以通过微信扫码打赏。
+
+<p align="center">
+  <strong>微信扫码打赏</strong><br><br>
+  <img src="assets/wechat-sponsor-qr.png" alt="NoteRelay 微信打赏二维码" width="320">
+</p>
+
+- [查看打赏名单](docs/Support.zh-CN.md)
 
 ## 发布版本
 

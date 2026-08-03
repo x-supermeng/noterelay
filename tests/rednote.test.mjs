@@ -38,10 +38,14 @@ test("rednote page exposes the requested controls and uses fixed 3:4 HD output",
   const styles = await import("node:fs/promises").then(({ readFile }) => readFile("styles.css", "utf8"));
   assert.match(styles, /red-preview-header.*background-color: transparent/);
   assert.match(styles, /red-notes-bar::before.*content: none/);
-  assert.match(styles, /red-notes-footer.*bottom: 24px/);
+  assert.match(styles, /red-notes-footer.*bottom: 12px/);
   assert.match(adapter, /imagePlaceholder: TRANSPARENT_PIXEL/);
   assert.match(adapter, /inlineImagesForExport/);
   assert.match(adapter, /data-noterelay-source/);
+  assert.match(adapter, /contentOverflows/);
+  assert.match(adapter, /document\.fonts\?\.ready/);
+  assert.match(adapter, /waitForImages\(root\)/);
+  assert.doesNotMatch(adapter, /paginateByCapacity\(/);
   assert.match(source, /resolveImageDataUrl/);
   assert.match(source, /requestUrl\(\{ url: decoded/);
   assert.match(adapter, /closest\("\.red-user-avatar"\)/);
@@ -53,19 +57,40 @@ test("rednote page exposes the requested controls and uses fixed 3:4 HD output",
   assert.doesNotMatch(adapter, /red-poster/);
   const main = await import("node:fs/promises").then(({ readFile }) => readFile("src/main.ts", "utf8"));
   assert.match(main, /\["default", "notes"\]/);
-  assert.match(styles, /is-template-default \.red-preview-footer \{ bottom: 28px/);
+  assert.match(styles, /is-template-default \.red-preview-footer \{ bottom: 14px/);
+  assert.match(styles, /\.noterelay-rednote-card\.is-measuring/);
+  assert.match(adapter, /applyContentSafeHeight/);
+  assert.match(adapter, /footerSafeHeight/);
+  assert.match(adapter, /footer\.scrollWidth > footer\.clientWidth/);
+  assert.match(styles, /\.red-preview-footer\.is-wrapping/);
 });
 
-test("settings provide platform account cards, avatar selection and a large variables editor", async () => {
+test("rednote DOM pagination preserves semantic elements while splitting oversized content", async () => {
+  const source = await import("node:fs/promises").then(({ readFile }) => readFile("src/platforms/rednote/domPaginate.ts", "utf8"));
+  for (const behavior of ["scrollHeight", "getBoundingClientRect", "document.createRange", "range.cloneContents", "findSafeTextBoundary"]) {
+    assert.match(source, new RegExp(behavior.replace(".", "\\.")));
+  }
+  assert.match(source, /cloneNode\(false\)/);
+});
+
+test("settings expose only account fields used by each platform and preview rednote avatars", async () => {
   const source = await import("node:fs/promises").then(({ readFile }) => readFile("src/ui/settingsTab.ts", "utf8"));
   const styles = await import("node:fs/promises").then(({ readFile }) => readFile("styles.css", "utf8"));
   for (const label of ["博主名称", "博主 ID", "头像", "博主简介 / 宣传语", "自定义变量"]) assert.match(source, new RegExp(label));
-  for (const label of ["X 昵称", "X 用户名 / ID", "X 头像", "X 个人简介 / 文末签名", "X 自定义变量（环境变量）"]) assert.match(source, new RegExp(label));
+  for (const label of ["X 昵称", "X 用户名 / ID", "X 个人简介 / 文末签名", "X 自定义变量（环境变量）"]) assert.match(source, new RegExp(label));
+  assert.doesNotMatch(source, /X 头像|账号 ID/);
+  assert.match(source, /wechat: \{ handle: false, avatar: false, signature: true \}/);
+  assert.match(source, /rednote: \{ handle: true, avatar: true, signature: true \}/);
+  assert.match(source, /x: \{ handle: true, avatar: false, signature: true \}/);
   assert.doesNotMatch(source, /自定义主题|导入主题 JSON|新建主题|编辑 JSON/);
   assert.match(source, /chooseAvatar/);
   const avatar = await import("node:fs/promises").then(({ readFile }) => readFile("src/core/avatar.ts", "utf8"));
   assert.match(avatar, /AVATAR_MAX_FILE_BYTES = 8 \* 1024 \* 1024/);
   assert.match(source, /normalizeAvatar/);
   assert.match(source, /256×256/);
+  assert.match(source, /updateAvatarPreview/);
+  assert.match(styles, /noterelay-avatar-preview.*width: 36px.*height: 36px/);
   assert.match(styles, /noterelay-account-variables textarea.*min-height: 190px/);
+  const wechat = await import("node:fs/promises").then(({ readFile }) => readFile("src/platforms/wechat/adapter.ts", "utf8"));
+  assert.doesNotMatch(wechat, /\["账号ID"|account\?\.avatarUrl/);
 });

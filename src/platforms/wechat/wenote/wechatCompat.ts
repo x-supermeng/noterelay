@@ -38,6 +38,7 @@ export function appendStyle(element: HTMLElement, style: string): void {
 export function stripElementAttrs(element: HTMLElement): void {
   element.removeAttribute("data-wenote-block");
   element.removeAttribute("data-wenote-kind");
+  element.removeAttribute("data-noterelay-source");
   element.removeAttribute("class");
   element.removeAttribute("id");
 }

@@ -34,6 +34,21 @@ test("migrated wenote renderer preserves semantic WeChat output", async () => {
   assert.match(result.plainText, /第一部分/);
 });
 
+test("WeChat images keep their vault source for portable clipboard output", async () => {
+  const bundlePath = ".tmp/noterelay-wechat-local-image.mjs";
+  await esbuild.build({ entryPoints: ["src/platforms/wechat/wenote/wechatRenderer.ts"], outfile: bundlePath, bundle: true, platform: "node", format: "esm", logLevel: "silent" });
+  const { renderWechatHtml } = await import(`${pathToFileURL(`${process.cwd()}/${bundlePath}`).href}?test=${Date.now()}`);
+  const result = renderWechatHtml("![本地示意图](<assets/本地 图片.png>)", {
+    defaultTheme: "moyu-green",
+    themeOverride: "moyu-green",
+    lastPreviewTheme: "moyu-green",
+    autoSignature: false,
+    resolveImageSrc: () => "app://obsidian.md/resource.png"
+  });
+  assert.match(result.html, /src="app:\/\/obsidian\.md\/resource\.png"/);
+  assert.match(result.html, /data-noterelay-source="assets\/%E6%9C%AC%E5%9C%B0%20%E5%9B%BE%E7%89%87\.png"/);
+});
+
 test("NoteRelay exposes every migrated wenote theme", async () => {
   const source = await import("node:fs/promises").then(({ readFile }) => readFile("src/themes/builtins.ts", "utf8"));
   for (const theme of ["moyu-green", "red-white", "graphite-minimal", "zen-whitespace", "moyu-ticket", "olive-journal"]) {

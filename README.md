@@ -74,6 +74,17 @@ npm run check
 
 The check command performs TypeScript validation, the official Obsidian plugin lint rules, automated tests, and a production build.
 
+## ☕ Sponsorship and Support
+
+If NoteRelay is useful to you and you would like to support its ongoing maintenance and development, you can send a tip through WeChat Pay.
+
+<p align="center">
+  <strong>WeChat Pay</strong><br><br>
+  <img src="assets/wechat-sponsor-qr.png" alt="NoteRelay WeChat Pay sponsorship QR code" width="320">
+</p>
+
+- [View the supporters list](docs/Support.en.md)
+
 ## License
 
 NoteRelay is licensed under the [GNU Affero General Public License v3.0 or later](LICENSE). Third-party notices and upstream attribution are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

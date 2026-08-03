@@ -75,6 +75,7 @@
 .noterelay-rednote-cards { position: relative; filter: drop-shadow(0 4px 12px rgba(0,0,0,.1)); }
 .noterelay-rednote-card { display: none; position: relative; width: var(--nr-card-width); height: var(--nr-card-height); padding: var(--nr-card-padding); box-sizing: border-box; overflow: hidden; flex-direction: column; background-color: var(--nr-card-background); color: var(--nr-card-text); font-family: var(--nr-card-font); font-size: var(--nr-card-font-size); line-height: var(--nr-card-line-height); border-radius: var(--nr-card-radius); box-shadow: var(--nr-card-shadow); isolation: isolate; }
 .noterelay-rednote-card.is-active { display: flex; }
+.noterelay-rednote-card.is-measuring { display: flex; position: absolute; inset: 0 auto auto 0; visibility: hidden; pointer-events: none; }
 .noterelay-rednote-card .red-preview-header,.noterelay-rednote-card .red-preview-content,.noterelay-rednote-card .red-preview-footer { z-index: 2; background-color: transparent; background-image: none; }
 .noterelay-rednote-card .red-user-name,.noterelay-rednote-card .noterelay-card-content h1,.noterelay-rednote-card .noterelay-card-content h2,.noterelay-rednote-card .noterelay-card-content h3 { color: var(--nr-title); }
 .noterelay-rednote-card .red-user-id,.noterelay-rednote-card .red-post-time,.noterelay-rednote-card .red-preview-footer,.noterelay-rednote-card .noterelay-card-content em { color: var(--nr-muted); }
@@ -111,8 +112,10 @@
 .red-preview-footer { position: absolute; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 16px; font-size: 13px; }
 .noterelay-rednote.is-template-default .red-preview-header { margin-top: -28px; }
 .noterelay-rednote.is-template-default .red-preview-content { padding-bottom: 64px; }
-.noterelay-rednote.is-template-default .red-preview-footer { bottom: 28px; padding: 6px 16px; }
-.red-footer-text { white-space: nowrap; }
+.noterelay-rednote.is-template-default .red-preview-footer { bottom: 14px; padding: 6px 16px; }
+.red-footer-text { min-width: 0; text-align: center; white-space: nowrap; }
+.red-preview-footer.is-wrapping { flex-wrap: wrap; row-gap: 4px; }
+.red-preview-footer.is-wrapping .red-footer-text { flex: 1 1 calc(50% - 18px); max-width: calc(50% - 18px); white-space: normal; overflow-wrap: anywhere; }
 .noterelay-rednote .red-notes-bar { position: relative; height: 30px; padding: 30px 0 0; color: #f8c744; font-size: 17px; }
 /* note-to-red also defines global pseudo icons. Neutralize them so both plugins can be enabled together. */
 .noterelay-rednote .red-notes-bar::before,.noterelay-rednote .red-notes-bar::after { display: none; content: none; background-image: none; }
@@ -123,8 +126,9 @@
 .noterelay-rednote .red-notes-more { position: absolute; top: 3px; right: 0; display: inline-flex; }
 .noterelay-rednote .red-notes-more svg { fill: currentColor; stroke: none; }
 .noterelay-rednote.is-template-notes .red-preview-content { padding-bottom: 48px; }
-.noterelay-rednote.is-template-notes .noterelay-rednote-card .red-notes-footer { position: absolute; right: 20px; bottom: 24px; left: 20px; display: flex; height: 24px; min-height: 24px; padding: 0; border-top: 0; align-items: center; justify-content: center; overflow: visible; font-size: 12px; line-height: 24px; box-sizing: border-box; }
-.noterelay-rednote .red-notes-author { display: block; color: inherit; line-height: 24px; opacity: .78; white-space: nowrap; }
+.noterelay-rednote.is-template-notes .noterelay-rednote-card .red-notes-footer { position: absolute; right: 20px; bottom: 12px; left: 20px; display: flex; min-height: 24px; padding: 0; border-top: 0; align-items: flex-end; justify-content: center; overflow: visible; font-size: 12px; line-height: 20px; box-sizing: border-box; }
+.noterelay-rednote .red-notes-author { display: block; color: inherit; line-height: 20px; text-align: center; opacity: .78; white-space: nowrap; }
+.noterelay-rednote .red-notes-footer.is-wrapping .red-notes-author { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .noterelay-card-nav { display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: 14px; }
 .noterelay-card-nav button { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 30px; padding: 0; border-radius: 999px; }
 .noterelay-card-nav span { min-width: 58px; color: var(--text-muted); text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -136,6 +140,9 @@
 .noterelay-account-card { margin: 10px 0 14px; padding: 8px 12px; border: 1px solid var(--background-modifier-border); border-radius: 10px; background: var(--background-primary); }
 .noterelay-account-card .setting-item { align-items: flex-start; }
 .noterelay-account-card textarea { min-height: 76px; width: min(460px,50vw); resize: vertical; }
+.noterelay-avatar-preview { display: none; flex: 0 0 auto; width: 36px; height: 36px; border: 1px solid var(--background-modifier-border); border-radius: 8px; background: var(--background-secondary); object-fit: cover; }
+.noterelay-avatar-preview.is-visible { display: block; }
+.noterelay-avatar-preview.is-invalid { opacity: .35; }
 .noterelay-account-variables { display: block; }
 .noterelay-account-variables .setting-item-info { margin-bottom: 8px; }
 .noterelay-account-variables .setting-item-control,.noterelay-account-variables textarea { width: 100%; }
@@ -158,12 +165,13 @@
 .noterelay-about-description { margin: 20px 0; color: var(--text-muted); line-height: 1.7; }
 .noterelay-about-qrcodes { display: flex; gap: 12px; margin: 18px 0; align-items: stretch; flex-direction: column; }
 .noterelay-about-qr-card { display: flex; min-width: 0; padding: 14px; border: 1px solid var(--background-modifier-border); border-radius: 12px; background: var(--background-secondary); align-items: center; flex-direction: column; text-align: center; }
-.noterelay-about-qr-card.is-personal { width: min(220px,100%); align-self: center; box-sizing: border-box; }
+.noterelay-about-qr-card.is-personal,.noterelay-about-qr-card.is-sponsor { width: min(220px,100%); align-self: center; box-sizing: border-box; }
 .noterelay-about-qr-card.is-official { width: 100%; box-sizing: border-box; }
 .noterelay-about-qr-card strong { margin-bottom: 10px; color: var(--text-normal); }
 .noterelay-about-qr-card img { display: block; width: min(180px,100%); aspect-ratio: 1; border-radius: 8px; background: #fff; object-fit: contain; }
 .noterelay-about-qr-card.is-official img { width: min(480px,100%); height: auto; aspect-ratio: auto; }
 .noterelay-about-qr-card span { margin-top: 9px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.noterelay-about-qr-card a { margin-top: 10px; font-size: var(--font-ui-smaller); font-weight: 600; }
 .noterelay-about-badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .noterelay-about-badges span { padding: 4px 9px; border: 1px solid var(--background-modifier-border); border-radius: 999px; background: var(--background-secondary); color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .noterelay-background-modal { min-width: min(520px,80vw); }
