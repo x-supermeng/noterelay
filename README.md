@@ -1,82 +1,155 @@
 # NoteRelay
 
-> Write once in Markdown, then preview and copy for WeChat Official Accounts, Xiaohongshu, and X.
+[简体中文说明](README.zh-CN.md)
 
-[简体中文说明](https://github.com/x-supermeng/noterelay/blob/main/README.zh-CN.md)
-
-![Desktop](https://img.shields.io/badge/desktop-supported-7C3AED)
+![Obsidian](https://img.shields.io/badge/Obsidian-Desktop-7C3AED?logo=obsidian&logoColor=white)
+![Version](https://img.shields.io/badge/version-0.1.4-blue)
 ![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-green)
 
-NoteRelay is a desktop content-formatting plugin for Markdown creators. It turns the active note into platform-specific previews and clipboard content without signing in to social platforms or publishing on the user's behalf.
+NoteRelay is an Obsidian desktop plugin for Markdown creators. It turns the active note into platform-specific previews and clipboard content for WeChat Official Accounts, Xiaohongshu, and X. It does not sign in to social platforms, store publishing credentials, or publish content automatically.
 
 ## Features
 
-### WeChat Official Accounts
+| Platform | Preview and formatting | Output |
+| --- | --- | --- |
+| WeChat Official Accounts | Six built-in themes, Markdown rich text, account variables, images, and code blocks | Copy inline-styled HTML with a plain-text fallback |
+| Xiaohongshu | Fixed 3:4 HD cards, automatic pagination, eleven themes, default and memo templates, backgrounds, avatars, and signatures | Download the current page, copy the current PNG, or export all pages as a ZIP archive |
+| X | Long-form rich-text preview, title handling, table-to-list conversion, media position markers, and a media checklist | Copy rich text and plain text; upload images, GIFs, and videos natively in X |
 
-- Six built-in editorial layouts.
-- Markdown headings, lists, quotes, images, links, tables, and code blocks.
-- Rich HTML clipboard output with a plain-text fallback.
-- Multiple creator profiles and reusable account variables.
+All three platforms support multiple creator profiles. Account details are used only for previews, signatures, and `{{variable}}` replacement.
 
-### Xiaohongshu
+## Product boundaries
 
-- Fixed 1242 × 1660 output with a 3:4 aspect ratio.
-- Automatic pagination for long articles.
-- Eleven visual themes plus default and memo templates.
-- Custom card backgrounds, creator avatars, names, IDs, and signatures.
-- Copy the current card as PNG, download one page, or export every page as a ZIP archive.
+- NoteRelay does not provide one-click publishing, scheduled publishing, or automated login.
+- It does not read or store platform passwords, cookies, or tokens.
+- It does not call the publishing APIs of WeChat, Xiaohongshu, or X.
+- It does not attempt to bypass platform risk controls.
+- The user always reviews and completes the final publishing action in the destination editor.
 
-### X
+## Screenshots
 
-- Long-form article preview with optional title handling.
-- Markdown tables converted into editor-friendly lists.
-- Media position markers and a media checklist.
-- Rich-text and plain-text clipboard formats.
-- Images, GIFs, and videos remain native X uploads and must be added in the X editor.
+![NoteRelay main interface](https://blog-oss.x-qu.com/blog/20260723173402555.png)
+
+![NoteRelay formatting preview](https://blog-oss.x-qu.com/blog/20260723173436762.png)
 
 ## Installation
 
-1. Download `main.js`, `manifest.json`, and `styles.css` from the latest GitHub release.
-2. Create `<vault>/.obsidian/plugins/noterelay/`.
-3. Put the three release files in that directory.
-4. Reload the app.
-5. Open Settings → Community plugins and enable NoteRelay.
+### Manual installation
 
-NoteRelay currently supports the desktop app.
+1. Download or build `main.js`, `manifest.json`, and `styles.css`.
+
+2. Create this directory in your Vault:
+
+   ```text
+   .obsidian/plugins/noterelay/
+   ```
+
+3. Put the three files in that directory.
+
+4. Open Obsidian → Settings → Community plugins and enable NoteRelay.
+
+NoteRelay currently supports Obsidian desktop only.
 
 ## Usage
 
-1. Open a Markdown note.
-2. Select the paper-plane icon in the left ribbon.
+1. Open a Markdown note in Obsidian.
+2. Select the paper-plane icon in the left ribbon to open NoteRelay.
 3. Choose WeChat, Xiaohongshu, or X.
-4. Select an account, theme, or template.
-5. Inspect the preview.
-6. Copy or export the result, then paste it into the destination editor.
+4. Select an account, theme, or template and inspect the preview.
+5. Copy or export the result.
+6. Paste it into the destination editor and perform a final pre-publish check.
 
-## Privacy and permissions
+### WeChat Official Accounts
 
-NoteRelay reads only the active note needed to produce the preview. Clipboard access occurs only after the user selects a copy action. The plugin does not store social-platform passwords, cookies, or publishing credentials. It does not call publishing APIs, schedule posts, automate logins, or send content automatically.
+- Select “Copy WeChat article” to copy rich text.
+- After pasting, check images, code blocks, long links, and tables.
+- Styles are emitted as inline CSS to reduce style loss in the WeChat editor.
 
-Always inspect copied text, layout, and images in the destination editor before publishing.
+### Xiaohongshu
 
-## Development
+- The default output is `1242 × 1660` with a `3:4` aspect ratio.
+- Content can be divided by level-one `#` or level-two `##` headings.
+- Long sections continue onto automatically generated pages.
+- Copy or download the current page, or export every page as a ZIP archive.
+- Locally uploaded avatars are validated, center-cropped, and compressed to `256 × 256`.
+
+### X
+
+- Copied content includes rich-text and plain-text formats.
+- Markdown tables are converted into lists that work better in the X editor.
+- Images, GIFs, videos, and X posts generate a media checklist and insertion markers.
+- Because the X editor cannot reliably turn HTML images into uploaded media, add media with X's native upload controls.
+
+## Accounts and variables
+
+Each platform can have multiple accounts and shows only the fields used by its renderer:
+
+- WeChat: account name, account description/signature, and custom variables.
+- Xiaohongshu: creator name, creator ID, avatar, bio/promo text, and custom variables.
+- X: display name, username/ID, ending signature, and custom variables.
+
+Enter one variable per line in Settings:
+
+```text
+Column=AI Watch
+AuthorName=NoteRelay
+Closing=Follow me for more practical AI notes
+Topics=#AI #Obsidian
+```
+
+Use the variables in Markdown:
+
+```markdown
+# {{Column}}
+
+Author: {{AuthorName}}
+
+{{Closing}}
+```
+
+Variables without configured values remain as `{{VariableName}}`, making omissions easy to spot in the preview.
+
+## Supported Markdown
+
+- Headings, paragraphs, bold, italic, and strikethrough
+- Ordered and unordered lists
+- Blockquotes, fenced code blocks, and inline code
+- Links, images, and horizontal rules
+- Tables
+- YAML frontmatter
+- Obsidian local image links
+
+Each platform applies compatibility handling based on the capabilities of its editor. Always treat the final result in the destination editor as authoritative.
+
+## Local development
+
+Node.js and npm are required.
 
 ```bash
 npm install
 npm run dev
 ```
 
-Run the complete release checks with:
+Run the release checks before publishing:
 
 ```bash
 npm run check
+node --check main.js
 ```
 
-The check command performs TypeScript validation, the official Obsidian plugin lint rules, automated tests, and a production build.
+Build artifacts:
 
-## ☕ Sponsorship and Support
+```text
+main.js
+manifest.json
+styles.css
+```
 
-If NoteRelay is useful to you and you would like to support its ongoing maintenance and development, you can send a tip through WeChat Pay.
+Using a separate test Vault and symlinking the build artifacts into `.obsidian/plugins/noterelay/` can shorten the development loop.
+
+## ☕ Sponsorship and support
+
+If NoteRelay is useful to you and you would like to support its ongoing maintenance, you can send a tip through WeChat Pay.
 
 <p align="center">
   <strong>WeChat Pay</strong><br><br>
@@ -85,9 +158,57 @@ If NoteRelay is useful to you and you would like to support its ongoing maintena
 
 - [View the supporters list](docs/Support.en.md)
 
+## Releases
+
+The generated `main.js` file is not committed to the repository. When a maintainer pushes a semantic-version tag matching both `manifest.json` and `package.json`, GitHub Actions runs the checks and build, then attaches these files to the GitHub Release:
+
+- `main.js`
+- `manifest.json`
+- `styles.css`
+
+For example, to release `0.1.4`:
+
+```bash
+git tag 0.1.4
+git push origin 0.1.4
+```
+
+## Project structure
+
+```text
+src/
+├── core/                  # Shared account variables, images, clipboard, and platform utilities
+├── platforms/
+│   ├── wechat/           # WeChat parsing, themes, and compatible output
+│   ├── rednote/          # Xiaohongshu templates, themes, pagination, and image export
+│   └── x/                # X long-form preview, media checklist, and copy output
+├── themes/               # Built-in theme registry and lookup
+├── ui/                   # Obsidian views, settings, and modals
+├── defaults.ts           # Default settings
+├── main.ts               # Plugin wiring and lifecycle
+└── types.ts              # Shared domain models
+```
+
+## Referenced projects and copyright
+
+NoteRelay uses or references the following open-source projects:
+
+- [gzh-design-skill](https://github.com/isjiamu/gzh-design-skill): the primary source for the six WeChat themes and parts of the compatible layout structure; licensed under `AGPL-3.0-or-later`.
+- [Note to RED](https://github.com/Yeban8090/note-to-red): the primary source for Xiaohongshu templates, themes, pagination, and preview interactions; licensed under the MIT License.
+- [ximen-notetomp](https://github.com/ximencuisu/ximen-notetomp): referenced for its multi-platform product organization; NoteRelay does not directly copy its source code.
+- [md-to-x-article-skill](https://github.com/shaom/md-to-x-article-skill): referenced for its X long-form “rich-text copy plus native media upload” workflow; NoteRelay does not directly copy its source code.
+
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for complete copyright notices, modification notes, and third-party license texts.
+
+Runtime dependencies `markdown-it`, `html-to-image`, and `fflate` use open-source licenses compatible with this project.
+
 ## License
 
-NoteRelay is licensed under the [GNU Affero General Public License v3.0 or later](LICENSE). Third-party notices and upstream attribution are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+NoteRelay is licensed under the [GNU Affero General Public License v3.0 or later](LICENSE).
+
+Because the project includes modifications and adaptations of AGPL-3.0-or-later components and theme structures, NoteRelay no longer uses the MIT License for the project as a whole. Distributing a modified version or providing it as a network service requires making the corresponding source code available under the AGPL-3.0-or-later and retaining copyright and license notices.
+
+Third-party components under the MIT License retain their original MIT copyright notices. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Follow the author
 
