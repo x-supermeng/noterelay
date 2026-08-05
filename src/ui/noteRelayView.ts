@@ -35,6 +35,7 @@ export class NoteRelayView extends ItemView {
   private context?: RenderContext;
   private previewRoot?: HTMLElement;
   private renderVersion = 0;
+  private rednoteFocusImageKey?: string;
 
   constructor(leaf: WorkspaceLeaf, private readonly plugin: NoteRelayPlugin) { super(leaf); }
   getViewType(): string { return NOTERELAY_VIEW; }
@@ -108,6 +109,26 @@ export class NoteRelayView extends ItemView {
         account: accounts.find((account) => account.id === accountId) ?? accounts[0],
         theme: resolveTheme(this.plugin.settings, platform),
         settings: this.plugin.settings,
+        notePath: activeFile.path,
+        rednoteFocusImageKey: this.rednoteFocusImageKey,
+        onRednoteImageWidthChange: async (imageKey, width) => {
+          const noteOverrides = this.plugin.settings.rednoteImageWidths[activeFile.path] ?? {};
+          if (width === undefined) delete noteOverrides[imageKey];
+          else noteOverrides[imageKey] = width;
+          if (Object.keys(noteOverrides).length) this.plugin.settings.rednoteImageWidths[activeFile.path] = noteOverrides;
+          else delete this.plugin.settings.rednoteImageWidths[activeFile.path];
+          this.rednoteFocusImageKey = imageKey;
+          await this.plugin.saveSettings();
+        },
+        onRednoteImageRadiusChange: async (imageKey, radius) => {
+          const noteOverrides = this.plugin.settings.rednoteImageRadii[activeFile.path] ?? {};
+          if (radius <= 0) delete noteOverrides[imageKey];
+          else noteOverrides[imageKey] = radius;
+          if (Object.keys(noteOverrides).length) this.plugin.settings.rednoteImageRadii[activeFile.path] = noteOverrides;
+          else delete this.plugin.settings.rednoteImageRadii[activeFile.path];
+          this.rednoteFocusImageKey = imageKey;
+          await this.plugin.saveSettings();
+        },
         resolveImageSrc: (src) => {
           if (/^(?:https?:|data:|blob:|app:)/i.test(src)) return src;
           let decoded = src.replace(/^<|>$/g, "");

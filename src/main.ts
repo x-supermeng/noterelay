@@ -45,6 +45,18 @@ export default class NoteRelayPlugin extends Plugin {
       this.settings.rednoteTemplateId = "default";
       await this.saveSettings();
     }
+    if (this.settings.rednoteSplitHeading !== 1 && this.settings.rednoteSplitHeading !== 2) {
+      this.settings.rednoteSplitHeading = 2;
+      await this.saveSettings();
+    }
+    if (!this.settings.rednoteImageWidths || typeof this.settings.rednoteImageWidths !== "object") {
+      this.settings.rednoteImageWidths = {};
+      await this.saveSettings();
+    }
+    if (!this.settings.rednoteImageRadii || typeof this.settings.rednoteImageRadii !== "object") {
+      this.settings.rednoteImageRadii = {};
+      await this.saveSettings();
+    }
   }
 
   async saveSettings(): Promise<void> {

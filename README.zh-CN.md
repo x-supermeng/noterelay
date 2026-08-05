@@ -3,7 +3,7 @@
 [English README](README.md)
 
 ![Obsidian](https://img.shields.io/badge/Obsidian-Desktop-7C3AED?logo=obsidian&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.1.4-blue)
+![Version](https://img.shields.io/badge/version-0.1.5-blue)
 ![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-green)
 
 NoteRelay（文递）是一款面向内容创作者的 Obsidian 桌面插件。它只负责把当前 Markdown 笔记转换成适合不同平台的预览和剪贴板内容，不登录平台、不保存发布凭据，也不会自动发送文章。
@@ -166,11 +166,11 @@ styles.css
 - `manifest.json`
 - `styles.css`
 
-例如发布 `0.1.4`：
+例如发布 `0.1.5`：
 
 ```bash
-git tag 0.1.4
-git push origin 0.1.4
+git tag 0.1.5
+git push origin 0.1.5
 ```
 
 ## 项目结构

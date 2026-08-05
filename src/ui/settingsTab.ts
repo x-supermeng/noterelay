@@ -36,8 +36,8 @@ export class NoteRelaySettingTab extends PluginSettingTab {
 
     new Setting(containerEl).setName("小红书卡片").setHeading();
     new Setting(containerEl).setName("分页标题级别").addDropdown((dropdown) => dropdown
-      .addOption("1", "一级标题 #")
       .addOption("2", "二级标题 ##")
+      .addOption("1", "一级标题 #")
       .setValue(String(this.plugin.settings.rednoteSplitHeading))
       .onChange(async (value) => { this.plugin.settings.rednoteSplitHeading = value === "1" ? 1 : 2; await this.plugin.saveSettings(); }));
     new Setting(containerEl).setName("复制清晰度").setDesc("推荐 2 倍；更高倍数会占用更多内存").addSlider((slider) => slider

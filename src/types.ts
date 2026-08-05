@@ -54,6 +54,8 @@ export interface PluginSettings {
   rednoteBackgroundImage: string;
   rednoteBackgroundScale: number;
   rednoteBackgroundPosition: { x: number; y: number };
+  rednoteImageWidths: Record<string, Record<string, number>>;
+  rednoteImageRadii: Record<string, Record<string, number>>;
   xIncludeTitle: boolean;
 }
 
@@ -72,6 +74,10 @@ export interface RenderContext {
   account?: SocialAccount;
   theme: SocialTheme;
   settings: PluginSettings;
+  notePath?: string;
+  rednoteFocusImageKey?: string;
+  onRednoteImageWidthChange?: (imageKey: string, width?: number) => Promise<void>;
+  onRednoteImageRadiusChange?: (imageKey: string, radius: number) => Promise<void>;
   resolveImageSrc?: (src: string) => string;
   resolveImageDataUrl?: (src: string) => Promise<string | undefined>;
 }

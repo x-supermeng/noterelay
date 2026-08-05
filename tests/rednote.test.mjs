@@ -43,6 +43,24 @@ test("rednote page exposes the requested controls and uses fixed 3:4 HD output",
   assert.match(adapter, /inlineImagesForExport/);
   assert.match(adapter, /data-noterelay-source/);
   assert.match(adapter, /contentOverflows/);
+  assert.match(adapter, /compactTableToFit/);
+  assert.match(adapter, /hasOnlySectionHeadingsBefore/);
+  assert.match(adapter, /layoutBalanced/);
+  assert.match(adapter, /is-overflow-fallback/);
+  assert.match(adapter, /attachImageControls/);
+  assert.match(adapter, /data-noterelay-image-key/);
+  assert.match(adapter, /onRednoteImageWidthChange/);
+  assert.match(adapter, /onRednoteImageRadiusChange/);
+  assert.match(adapter, /applyImageRadius/);
+  assert.match(adapter, /revealImage/);
+  assert.match(adapter, /effectiveImageWidth/);
+  assert.match(adapter, /自适应 ·/);
+  assert.match(adapter, /实际 \$\{displayedActual\}%/);
+  assert.match(adapter, /measuredWidths/);
+  assert.match(adapter, /image\.addEventListener\("load", scheduleWidthStatus/);
+  assert.match(adapter, /requestAnimationFrame\(\(\) => window\.requestAnimationFrame\(updateWidthStatus\)\)/);
+  assert.match(adapter, /this\.revealImage\(root, initialImageKey\)/);
+  assert.match(adapter, /noterelay-rednote-layout/);
   assert.match(adapter, /document\.fonts\?\.ready/);
   assert.match(adapter, /waitForImages\(root\)/);
   assert.doesNotMatch(adapter, /paginateByCapacity\(/);
@@ -57,12 +75,24 @@ test("rednote page exposes the requested controls and uses fixed 3:4 HD output",
   assert.doesNotMatch(adapter, /red-poster/);
   const main = await import("node:fs/promises").then(({ readFile }) => readFile("src/main.ts", "utf8"));
   assert.match(main, /\["default", "notes"\]/);
+  assert.match(main, /rednoteSplitHeading !== 1 && this\.settings\.rednoteSplitHeading !== 2/);
+  assert.match(main, /this\.settings\.rednoteSplitHeading = 2/);
+  const defaults = await import("node:fs/promises").then(({ readFile }) => readFile("src/defaults.ts", "utf8"));
+  assert.match(defaults, /rednoteSplitHeading: 2/);
+  assert.match(defaults, /rednoteImageWidths: \{\}/);
+  assert.match(defaults, /rednoteImageRadii: \{\}/);
   assert.match(styles, /is-template-default \.red-preview-footer \{ bottom: 14px/);
+  assert.match(styles, /th,\.noterelay-card-content td.*vertical-align: middle/);
   assert.match(styles, /\.noterelay-rednote-card\.is-measuring/);
   assert.match(adapter, /applyContentSafeHeight/);
   assert.match(adapter, /footerSafeHeight/);
   assert.match(adapter, /footer\.scrollWidth > footer\.clientWidth/);
   assert.match(styles, /\.red-preview-footer\.is-wrapping/);
+  assert.match(styles, /\.noterelay-image-controls/);
+  assert.match(styles, /img\.has-custom-size/);
+  assert.match(styles, /border-radius: var\(--nr-image-radius,0\)/);
+  assert.match(styles, /is-template-default \.red-preview-content \{ padding-bottom: 22px/);
+  assert.match(styles, /is-template-notes \.red-preview-content \{ padding-bottom: 16px/);
 });
 
 test("rednote DOM pagination preserves semantic elements while splitting oversized content", async () => {
@@ -71,6 +101,18 @@ test("rednote DOM pagination preserves semantic elements while splitting oversiz
     assert.match(source, new RegExp(behavior.replace(".", "\\.")));
   }
   assert.match(source, /cloneNode\(false\)/);
+  assert.match(source, /splitTableToFit/);
+  assert.match(source, /tableBodyRows/);
+  assert.match(source, /compactTableToFit/);
+  assert.match(source, /forceFirstItem/);
+  assert.match(source, /is-forced-row/);
+  assert.match(source, /splitListToFit/);
+  assert.match(source, /canSplitByText/);
+  assert.doesNotMatch(source, /canSplitByText[\\s\\S]*TABLE/);
+  const styles = await import("node:fs/promises").then(({ readFile }) => readFile("styles.css", "utf8"));
+  assert.match(styles, /\.noterelay-card-content table.*table-layout: fixed/);
+  assert.match(styles, /table\.is-compact/);
+  assert.match(styles, /table\.is-dense/);
 });
 
 test("settings expose only account fields used by each platform and preview rednote avatars", async () => {

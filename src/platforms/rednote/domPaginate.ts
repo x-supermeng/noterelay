@@ -14,8 +14,20 @@ export function firstBodyNode(content: HTMLElement): ChildNode | null {
   return first && /H[12]/.test(first.tagName) ? first.nextSibling : first;
 }
 
+export function compactTableToFit(content: HTMLElement, table: HTMLTableElement): boolean {
+  for (const className of ["is-compact", "is-dense"]) {
+    if (!table.hasClass(className)) table.addClass(className);
+    if (!contentOverflows(content)) return true;
+  }
+  return !contentOverflows(content);
+}
+
 export function splitElementToFit(content: HTMLElement, element: HTMLElement): HTMLElement | undefined {
   const original = element.cloneNode(true) as HTMLElement;
+  const structuredSuffix = splitStructuredElementToFit(content, element, original);
+  if (structuredSuffix) return structuredSuffix;
+  if (!canSplitByText(original)) return undefined;
+
   const textLength = textNodes(original).reduce((total, node) => total + (node.textContent?.length ?? 0), 0);
   if (textLength < 2) return undefined;
 
@@ -49,6 +61,92 @@ export function splitElementToFit(content: HTMLElement, element: HTMLElement): H
     return undefined;
   }
   return suffix;
+}
+
+function splitStructuredElementToFit(content: HTMLElement, element: HTMLElement, original: HTMLElement): HTMLElement | undefined {
+  if (original.instanceOf(HTMLTableElement)) return splitTableToFit(content, element, original);
+  if (original.instanceOf(HTMLUListElement) || original.instanceOf(HTMLOListElement)) return splitListToFit(content, element, original);
+  return undefined;
+}
+
+function splitTableToFit(content: HTMLElement, element: HTMLElement, original: HTMLTableElement): HTMLElement | undefined {
+  const rowCount = tableBodyRows(original).length;
+  if (rowCount < 2) return undefined;
+  return findStructuredSplit(content, element, rowCount, (start, end) => {
+    const clone = original.cloneNode(true) as HTMLTableElement;
+    const rows = tableBodyRows(clone);
+    rows.forEach((row, index) => { if (index < start || index >= end) row.remove(); });
+    return clone;
+  }, true);
+}
+
+function splitListToFit(content: HTMLElement, element: HTMLElement, original: HTMLUListElement | HTMLOListElement): HTMLElement | undefined {
+  const itemCount = directListItems(original).length;
+  if (itemCount < 2) return undefined;
+  const orderedStart = original.instanceOf(HTMLOListElement) ? original.start : 1;
+  return findStructuredSplit(content, element, itemCount, (start, end) => {
+    const clone = original.cloneNode(false) as HTMLUListElement | HTMLOListElement;
+    directListItems(original).slice(start, end).forEach((item) => clone.appendChild(item.cloneNode(true)));
+    if (clone.instanceOf(HTMLOListElement) && start > 0) clone.start = clone.reversed ? orderedStart - start : orderedStart + start;
+    return clone;
+  });
+}
+
+function findStructuredSplit(
+  content: HTMLElement,
+  element: HTMLElement,
+  itemCount: number,
+  cloneRange: (start: number, end: number) => HTMLElement,
+  forceFirstItem = false
+): HTMLElement | undefined {
+  let candidate = element;
+  let low = 1;
+  let high = itemCount - 1;
+  let best = 0;
+  while (low <= high) {
+    const middle = Math.floor((low + high) / 2);
+    const prefix = cloneRange(0, middle);
+    candidate.replaceWith(prefix);
+    candidate = prefix;
+    if (contentOverflows(content)) {
+      high = middle - 1;
+    } else {
+      best = middle;
+      low = middle + 1;
+    }
+  }
+  if (!best) {
+    if (forceFirstItem) {
+      const prefix = cloneRange(0, 1);
+      const suffix = cloneRange(1, itemCount);
+      candidate.replaceWith(prefix);
+      prefix.addClass("is-forced-row");
+      return suffix;
+    }
+    candidate.replaceWith(element);
+    return undefined;
+  }
+
+  const prefix = cloneRange(0, best);
+  const suffix = cloneRange(best, itemCount);
+  candidate.replaceWith(prefix);
+  if (contentOverflows(content)) {
+    prefix.replaceWith(element);
+    return undefined;
+  }
+  return suffix;
+}
+
+function tableBodyRows(table: HTMLTableElement): HTMLTableRowElement[] {
+  return Array.from(table.tBodies).flatMap((body) => Array.from(body.rows));
+}
+
+function directListItems(list: HTMLUListElement | HTMLOListElement): HTMLLIElement[] {
+  return Array.from(list.children).filter((child): child is HTMLLIElement => child.instanceOf(HTMLLIElement));
+}
+
+function canSplitByText(element: HTMLElement): boolean {
+  return /^(P|PRE|BLOCKQUOTE|DIV)$/.test(element.tagName);
 }
 
 function findSafeTextBoundary(text: string, maximum: number): number {

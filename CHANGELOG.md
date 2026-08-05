@@ -2,6 +2,28 @@
 
 All notable changes to NoteRelay are documented in this file.
 
+## [0.1.5] - 2026-08-05
+
+### Added
+
+- Added per-image width controls with auto, preset, and slider modes in Xiaohongshu previews.
+- Added per-image corner-radius controls, defaulting to square corners.
+- Persisted image width and radius overrides independently for each note and image.
+
+### Changed
+
+- Changed the default Xiaohongshu pagination boundary to level-two headings.
+- Reduced the spacing between Xiaohongshu card content and signatures.
+- Vertically centered table-cell content and introduced compact table styles for dense cards.
+- Improved image-width feedback to distinguish configured width from actual rendered width.
+
+### Fixed
+
+- Split oversized Xiaohongshu tables by rows while preserving table headers on continuation cards.
+- Prevented long tables and lists from causing runaway pagination or blank card output.
+- Recalculated image proportions after pagination and image loading instead of showing a stale default value.
+- Focused the card containing the selected image before measuring or adjusting it.
+
 ## [0.1.4] - 2026-08-03
 
 ### Added
@@ -27,4 +49,5 @@ All notable changes to NoteRelay are documented in this file.
 - Prevented partial text lines and Markdown-rendered elements from being clipped at card boundaries.
 - Fixed the sponsorship QR code failing to load in the About Author page.
 
+[0.1.5]: https://github.com/x-supermeng/noterelay/compare/0.1.4...0.1.5
 [0.1.4]: https://github.com/x-supermeng/noterelay/compare/0.1.3...0.1.4

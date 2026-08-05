@@ -16,5 +16,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
   rednoteBackgroundImage: "",
   rednoteBackgroundScale: 1,
   rednoteBackgroundPosition: { x: 0, y: 0 },
+  rednoteImageWidths: {},
+  rednoteImageRadii: {},
   xIncludeTitle: true
 };

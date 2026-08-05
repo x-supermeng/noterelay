@@ -108,10 +108,22 @@
 .noterelay-card-content h1,.noterelay-card-content h2 { margin: 0; font-size: 1.5em; line-height: 1.5; }
 .noterelay-card-content h3 { margin: 26px 0 0; font-size: 1.25em; line-height: 1.5; }
 .noterelay-card-content li { margin-bottom: .7em; line-height: 1.75; }
-.noterelay-card-content img { display: block; max-width: 100%; max-height: 240px; width: auto; height: auto; margin: 1.3em auto; border-radius: 12px; object-fit: contain; }
+.noterelay-card-content img { display: block; max-width: 100%; max-height: 240px; width: auto; height: auto; margin: 1.3em auto; border-radius: var(--nr-image-radius,0); object-fit: contain; }
+.noterelay-card-content img.has-custom-size { width: var(--nr-image-width); height: auto; max-height: 420px; }
+.noterelay-rednote .noterelay-card-content img.is-adjustable-image { cursor: pointer; }
+.noterelay-rednote .noterelay-card-content img[data-noterelay-selected] { outline: 2px solid var(--nr-accent); outline-offset: 3px; }
+.noterelay-card-content table { margin: .8em 0 1em; table-layout: fixed; font-size: .82em; line-height: 1.35; }
+.noterelay-card-content th,.noterelay-card-content td { padding: .38em .42em; vertical-align: middle; overflow-wrap: anywhere; word-break: break-word; }
+.noterelay-card-content th { background: color-mix(in srgb,var(--nr-surface) 78%,transparent); font-weight: 700; }
+.noterelay-card-content table.is-compact { font-size: .72em; line-height: 1.28; }
+.noterelay-card-content table.is-compact th,.noterelay-card-content table.is-compact td { padding: .3em .34em; }
+.noterelay-card-content table.is-dense { font-size: .64em; line-height: 1.2; }
+.noterelay-card-content table.is-dense th,.noterelay-card-content table.is-dense td { padding: .24em .28em; }
+.noterelay-card-content table.is-forced-row { font-size: .58em; line-height: 1.15; }
+.noterelay-card-content .is-overflow-fallback { max-height: 100%; overflow: hidden; }
 .red-preview-footer { position: absolute; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 16px; font-size: 13px; }
 .noterelay-rednote.is-template-default .red-preview-header { margin-top: -28px; }
-.noterelay-rednote.is-template-default .red-preview-content { padding-bottom: 64px; }
+.noterelay-rednote.is-template-default .red-preview-content { padding-bottom: 22px; }
 .noterelay-rednote.is-template-default .red-preview-footer { bottom: 14px; padding: 6px 16px; }
 .red-footer-text { min-width: 0; text-align: center; white-space: nowrap; }
 .red-preview-footer.is-wrapping { flex-wrap: wrap; row-gap: 4px; }
@@ -125,13 +137,20 @@
 .noterelay-rednote .red-notes-actions { position: absolute; top: 2px; right: 54px; display: inline-flex; }
 .noterelay-rednote .red-notes-more { position: absolute; top: 3px; right: 0; display: inline-flex; }
 .noterelay-rednote .red-notes-more svg { fill: currentColor; stroke: none; }
-.noterelay-rednote.is-template-notes .red-preview-content { padding-bottom: 48px; }
+.noterelay-rednote.is-template-notes .red-preview-content { padding-bottom: 16px; }
 .noterelay-rednote.is-template-notes .noterelay-rednote-card .red-notes-footer { position: absolute; right: 20px; bottom: 12px; left: 20px; display: flex; min-height: 24px; padding: 0; border-top: 0; align-items: flex-end; justify-content: center; overflow: visible; font-size: 12px; line-height: 20px; box-sizing: border-box; }
 .noterelay-rednote .red-notes-author { display: block; color: inherit; line-height: 20px; text-align: center; opacity: .78; white-space: nowrap; }
 .noterelay-rednote .red-notes-footer.is-wrapping .red-notes-author { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .noterelay-card-nav { display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: 14px; }
 .noterelay-card-nav button { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 30px; padding: 0; border-radius: 999px; }
 .noterelay-card-nav span { min-width: 58px; color: var(--text-muted); text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+.noterelay-image-controls { display: grid; grid-template-columns: auto minmax(96px,1fr) repeat(4,auto); gap: 6px; align-items: center; width: var(--nr-card-width); margin-top: 10px; padding: 8px; border: 1px solid var(--background-modifier-border); border-radius: 9px; background: var(--background-primary); box-sizing: border-box; }
+.noterelay-image-controls-label { color: var(--text-muted); font-size: 11px; }
+.noterelay-image-controls select { min-width: 0; height: 28px; font-size: 11px; }
+.noterelay-image-controls button { min-height: 28px; padding: 3px 7px; font-size: 11px; }
+.noterelay-image-control-row-label { color: var(--text-muted); font-size: 11px; }
+.noterelay-image-controls input[type="range"] { grid-column: 2 / 6; width: 100%; margin: 0; }
+.noterelay-image-width-value,.noterelay-image-radius-value { grid-column: 6; min-width: 90px; color: var(--text-muted); font-size: 10px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .noterelay-rednote-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px; border-top: 1px solid var(--background-modifier-border); background: var(--background-primary); }
 .noterelay-rednote-action { min-height: 40px; font-weight: 650; }
 .noterelay-account-section { margin: 12px 0 20px; padding: 14px; border: 1px solid var(--background-modifier-border); border-radius: 12px; background: var(--background-secondary); }

@@ -9,7 +9,7 @@ import { escapeAttr, escapeHtml } from "../../core/html";
 import { blobToDataUrl } from "../../core/imageData";
 import type { RenderContext, RednoteTemplateId } from "../../types";
 import type { PlatformAdapter } from "../platform";
-import { contentOverflows, firstBodyNode, movableContentNodes, splitElementToFit } from "./domPaginate";
+import { compactTableToFit, contentOverflows, firstBodyNode, movableContentNodes, splitElementToFit } from "./domPaginate";
 import { splitByHeading } from "./paginate";
 import { REDNOTE_IMAGE_SIZE } from "./presets";
 
@@ -18,7 +18,13 @@ const PREVIEW_WIDTH = 450;
 const TRANSPARENT_PIXEL = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
 const layoutPromises = new WeakMap<HTMLElement, Promise<void>>();
 const defaultImageRenderer = markdown.renderer.rules.image ?? ((tokens, index, options, _env, self) => self.renderToken(tokens, index, options));
-markdown.renderer.rules.image = (tokens, index, options, env: { resolveImageSrc?: (src: string) => string }, self) => {
+interface RednoteMarkdownEnv {
+  resolveImageSrc?: (src: string) => string;
+  imageIndex?: number;
+  sectionIndex?: number;
+}
+
+markdown.renderer.rules.image = (tokens, index, options, env: RednoteMarkdownEnv, self) => {
   const srcIndex = tokens[index].attrIndex("src");
   if (srcIndex >= 0) {
     const raw = tokens[index].attrs![srcIndex][1];
@@ -26,6 +32,9 @@ markdown.renderer.rules.image = (tokens, index, options, env: { resolveImageSrc?
     try { decoded = decodeURIComponent(raw); } catch { /* Keep the original URL. */ }
     tokens[index].attrs![srcIndex][1] = env.resolveImageSrc ? env.resolveImageSrc(decoded) : decoded;
     tokens[index].attrSet("data-noterelay-source", decoded);
+    const imageIndex = env.imageIndex ?? 0;
+    tokens[index].attrSet("data-noterelay-image-key", `${env.sectionIndex ?? 0}:${imageIndex}:${decoded}`);
+    env.imageIndex = imageIndex + 1;
     tokens[index].attrSet("loading", "eager");
   }
   return defaultImageRenderer(tokens, index, options, env, self);
@@ -68,7 +77,9 @@ export class RednoteAdapter implements PlatformAdapter {
       this.updateNavigation(nav, next, total);
     });
     this.updateNavigation(nav, 0, pages.length);
-    root.append(cards, nav);
+    root.append(cards);
+    this.attachImageControls(root, context);
+    root.append(nav);
     root.querySelectorAll<HTMLImageElement>("img").forEach((image) => {
       if (!image.complete) image.addEventListener("load", () => void this.ensureLayout(root, context).catch(() => undefined), { once: true });
     });
@@ -141,7 +152,15 @@ export class RednoteAdapter implements PlatformAdapter {
       "--nr-card-shadow": tokens.glow ?? "0 4px 12px rgba(0,0,0,.1)"
     });
     const background = renderCardBackground(settings.rednoteBackgroundImage, settings.rednoteBackgroundScale, settings.rednoteBackgroundPosition);
-    setSanitizedHtml(card, `${background}${renderCardHeader(settings.rednoteTemplateId, account?.name ?? "创作者", account?.handle ?? "", account?.avatarUrl ?? "")}<section class="red-preview-content"><main class="noterelay-card-content red-content-section red-section-active">${markdown.render(page, { resolveImageSrc: context.resolveImageSrc })}</main></section>${renderCardFooter(settings.rednoteTemplateId, account?.signature || "夜半过后，光明便启程", account?.handle || "欢迎关注", account?.name || "创作者")}`);
+    setSanitizedHtml(card, `${background}${renderCardHeader(settings.rednoteTemplateId, account?.name ?? "创作者", account?.handle ?? "", account?.avatarUrl ?? "")}<section class="red-preview-content"><main class="noterelay-card-content red-content-section red-section-active">${markdown.render(page, { resolveImageSrc: context.resolveImageSrc, imageIndex: 0, sectionIndex })}</main></section>${renderCardFooter(settings.rednoteTemplateId, account?.signature || "夜半过后，光明便启程", account?.handle || "欢迎关注", account?.name || "创作者")}`);
+    const overrides = context.notePath ? settings.rednoteImageWidths[context.notePath] : undefined;
+    const radii = context.notePath ? settings.rednoteImageRadii[context.notePath] : undefined;
+    card.querySelectorAll<HTMLImageElement>(".noterelay-card-content img[data-noterelay-image-key]").forEach((image) => {
+      const imageKey = image.dataset.noterelayImageKey || "";
+      const width = overrides?.[imageKey];
+      if (Number.isFinite(width)) this.applyImageWidth(image, width);
+      this.applyImageRadius(image, radii?.[imageKey] ?? 0);
+    });
     return card;
   }
 
@@ -152,7 +171,11 @@ export class RednoteAdapter implements PlatformAdapter {
       if (!root.isConnected) await nextAnimationFrame();
       await document.fonts?.ready;
       await waitForImages(root);
+      if (root.dataset.layoutBalanced === "true") return;
       this.balanceCards(root, context);
+      root.dataset.layoutBalanced = "true";
+      if (context.rednoteFocusImageKey) this.revealImage(root, context.rednoteFocusImageKey);
+      root.dispatchEvent(new CustomEvent("noterelay-rednote-layout"));
     })();
     layoutPromises.set(root, promise);
     void promise.then(
@@ -179,8 +202,16 @@ export class RednoteAdapter implements PlatformAdapter {
         const bodyNodes = movableContentNodes(content);
         if (!bodyNodes.length) break;
         const last = bodyNodes[bodyNodes.length - 1];
+        const isTable = last.instanceOf(HTMLTableElement);
+        const hasOnlySectionHeadingsBefore = bodyNodes.slice(0, -1).every((node) => /^H[3-6]$/.test(node.tagName));
+        const canFillCurrentCard = bodyNodes.length === 1 || (isTable && hasOnlySectionHeadingsBefore);
         let overflowNode: HTMLElement | undefined;
-        if (bodyNodes.length === 1) overflowNode = splitElementToFit(content, last);
+        if (isTable && canFillCurrentCard && compactTableToFit(content, last)) continue;
+        if (canFillCurrentCard) overflowNode = splitElementToFit(content, last);
+        if (canFillCurrentCard && !overflowNode) {
+          last.addClass("is-overflow-fallback");
+          break;
+        }
         if (!overflowNode) {
           overflowNode = last;
           overflowNode.remove();
@@ -245,6 +276,8 @@ export class RednoteAdapter implements PlatformAdapter {
 
   private async renderCardPng(card: HTMLElement, context: RenderContext): Promise<string> {
     const wasActive = card.hasClass("is-active");
+    const selectedImages = Array.from(card.querySelectorAll<HTMLImageElement>("[data-noterelay-selected]"));
+    selectedImages.forEach((image) => image.removeAttribute("data-noterelay-selected"));
     card.addClass("is-active");
     let restoreImages: () => void = () => {};
     try {
@@ -261,6 +294,7 @@ export class RednoteAdapter implements PlatformAdapter {
       });
     } finally {
       restoreImages();
+      selectedImages.forEach((image) => image.setAttribute("data-noterelay-selected", ""));
       card.toggleClass("is-active", wasActive);
     }
   }
@@ -270,6 +304,148 @@ export class RednoteAdapter implements PlatformAdapter {
     const next = nav.querySelector<HTMLButtonElement>("button[data-direction=next]");
     if (prev) prev.disabled = active <= 0;
     if (next) next.disabled = active >= total - 1;
+  }
+
+  private attachImageControls(root: HTMLElement, context: RenderContext): void {
+    const images = Array.from(root.querySelectorAll<HTMLImageElement>(".noterelay-card-content img[data-noterelay-image-key]"));
+    if (!images.length) return;
+    images.forEach((image) => image.addClass("is-adjustable-image"));
+
+    const controls = createDiv({ cls: "noterelay-image-controls" });
+    controls.createSpan({ cls: "noterelay-image-controls-label", text: "图片" });
+    const selector = controls.createEl("select", { attr: { "aria-label": "选择正文图片", "data-rednote-image-select": "true" } });
+    images.forEach((image, index) => {
+      const source = image.dataset.noterelaySource || image.alt || `图片 ${index + 1}`;
+      const filename = source.split(/[\\/]/).pop()?.replace(/[?#].*$/, "") || `图片 ${index + 1}`;
+      selector.createEl("option", { value: image.dataset.noterelayImageKey || "", text: `${index + 1}. ${image.alt || filename}` });
+    });
+    const autoButton = controls.createEl("button", { text: "自适应", attr: { type: "button" } });
+    const presets = [50, 75, 100].map((width) => controls.createEl("button", { text: `${width}%`, attr: { type: "button", "data-image-width": String(width) } }));
+    controls.createSpan({ cls: "noterelay-image-control-row-label", text: "宽度" });
+    const slider = controls.createEl("input", { type: "range", attr: { min: "30", max: "100", step: "5", "aria-label": "图片宽度" } });
+    const value = controls.createSpan({ cls: "noterelay-image-width-value" });
+    controls.createSpan({ cls: "noterelay-image-control-row-label", text: "圆角" });
+    const radiusSlider = controls.createEl("input", { type: "range", attr: { min: "0", max: "32", step: "1", "aria-label": "图片圆角" } });
+    const radiusValue = controls.createSpan({ cls: "noterelay-image-radius-value" });
+    root.appendChild(controls);
+
+    const noteOverrides = () => context.notePath ? context.settings.rednoteImageWidths[context.notePath] : undefined;
+    const noteRadii = () => context.notePath ? context.settings.rednoteImageRadii[context.notePath] : undefined;
+    const selectedImage = () => root.querySelector<HTMLImageElement>(`.noterelay-card-content img[data-noterelay-image-key="${CSS.escape(selector.value)}"]`);
+    const measuredWidths = new Map<string, number>();
+    const updateWidthStatus = () => {
+      const image = selectedImage();
+      if (!image) return;
+      const requested = noteOverrides()?.[selector.value];
+      const actual = this.effectiveImageWidth(image);
+      if (actual !== undefined) measuredWidths.set(selector.value, actual);
+      const displayedActual = actual ?? measuredWidths.get(selector.value);
+      if (typeof requested === "number" && Number.isFinite(requested)) {
+        slider.value = String(requested);
+        value.textContent = displayedActual !== undefined && Math.abs(displayedActual - requested) >= 2
+          ? `${requested}% · 实际 ${displayedActual}%`
+          : `${requested}%`;
+      } else {
+        if (displayedActual !== undefined) slider.value = String(displayedActual);
+        value.textContent = displayedActual !== undefined ? `自适应 · ${displayedActual}%` : "自适应";
+      }
+    };
+    const scheduleWidthStatus = () => {
+      window.requestAnimationFrame(() => window.requestAnimationFrame(updateWidthStatus));
+    };
+    const selectImage = (imageKey: string) => {
+      selector.value = imageKey;
+      images.forEach((image) => image.toggleAttribute("data-noterelay-selected", image.dataset.noterelayImageKey === imageKey));
+      updateWidthStatus();
+      const radius = noteRadii()?.[imageKey] ?? 0;
+      radiusSlider.value = String(radius);
+      radiusValue.textContent = `${radius}px`;
+    };
+    const previewWidth = (width?: number) => {
+      const image = selectedImage();
+      if (!image) return;
+      if (width === undefined) this.applyImageWidth(image);
+      else this.applyImageWidth(image, width);
+      scheduleWidthStatus();
+    };
+    const commitWidth = (width?: number) => void context.onRednoteImageWidthChange?.(selector.value, width);
+    const previewRadius = (radius: number) => {
+      const image = selectedImage();
+      if (!image) return;
+      this.applyImageRadius(image, radius);
+      radiusValue.textContent = `${radius}px`;
+    };
+    const commitRadius = (radius: number) => void context.onRednoteImageRadiusChange?.(selector.value, radius);
+
+    images.forEach((image) => image.addEventListener("click", () => {
+      selectImage(image.dataset.noterelayImageKey || "");
+      this.revealImage(root, image.dataset.noterelayImageKey || "");
+      scheduleWidthStatus();
+    }));
+    selector.addEventListener("change", () => {
+      selectImage(selector.value);
+      this.revealImage(root, selector.value);
+      scheduleWidthStatus();
+    });
+    autoButton.addEventListener("click", () => { previewWidth(); commitWidth(); });
+    presets.forEach((button) => button.addEventListener("click", () => {
+      const width = Number(button.dataset.imageWidth);
+      slider.value = String(width);
+      previewWidth(width);
+      commitWidth(width);
+    }));
+    slider.addEventListener("input", () => previewWidth(Number(slider.value)));
+    slider.addEventListener("change", () => commitWidth(Number(slider.value)));
+    radiusSlider.addEventListener("input", () => previewRadius(Number(radiusSlider.value)));
+    radiusSlider.addEventListener("change", () => commitRadius(Number(radiusSlider.value)));
+    images.forEach((image) => {
+      image.addEventListener("load", scheduleWidthStatus, { once: true });
+      if (image.complete) scheduleWidthStatus();
+    });
+    root.addEventListener("noterelay-rednote-layout", scheduleWidthStatus);
+    const initialImageKey = context.rednoteFocusImageKey && images.some((image) => image.dataset.noterelayImageKey === context.rednoteFocusImageKey)
+      ? context.rednoteFocusImageKey
+      : images[0].dataset.noterelayImageKey || "";
+    selectImage(initialImageKey);
+    this.revealImage(root, initialImageKey);
+    scheduleWidthStatus();
+  }
+
+  private applyImageWidth(image: HTMLImageElement, width?: number): void {
+    if (width === undefined) {
+      image.style.removeProperty("--nr-image-width");
+      image.removeClass("has-custom-size");
+      return;
+    }
+    image.setCssProps({ "--nr-image-width": `${Math.max(30, Math.min(100, width))}%` });
+    image.addClass("has-custom-size");
+  }
+
+  private applyImageRadius(image: HTMLImageElement, radius: number): void {
+    image.setCssProps({ "--nr-image-radius": `${Math.max(0, Math.min(32, radius))}px` });
+  }
+
+  private effectiveImageWidth(image: HTMLImageElement): number | undefined {
+    const content = image.closest<HTMLElement>(".noterelay-card-content");
+    const imageWidth = image.getBoundingClientRect().width;
+    const contentWidth = content?.getBoundingClientRect().width ?? 0;
+    if (imageWidth <= 0 || contentWidth <= 0) return undefined;
+    return Math.max(1, Math.min(100, Math.round(imageWidth / contentWidth * 100)));
+  }
+
+  private revealImage(root: HTMLElement, imageKey: string): void {
+    const image = root.querySelector<HTMLImageElement>(`.noterelay-card-content img[data-noterelay-image-key="${CSS.escape(imageKey)}"]`);
+    const card = image?.closest<HTMLElement>(".noterelay-rednote-card");
+    if (!card) return;
+    const cards = Array.from(root.querySelectorAll<HTMLElement>(".noterelay-rednote-card"));
+    const active = cards.indexOf(card);
+    if (active < 0) return;
+    root.dataset.activeIndex = String(active);
+    cards.forEach((item, index) => item.toggleClass("is-active", index === active));
+    const nav = root.querySelector<HTMLElement>(".noterelay-card-nav");
+    const label = nav?.querySelector("span");
+    if (label) label.textContent = `${active + 1} / ${cards.length}`;
+    if (nav) this.updateNavigation(nav, active, cards.length);
   }
 }
 
