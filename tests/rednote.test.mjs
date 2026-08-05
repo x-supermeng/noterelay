@@ -61,6 +61,10 @@ test("rednote page exposes the requested controls and uses fixed 3:4 HD output",
   assert.match(adapter, /requestAnimationFrame\(\(\) => window\.requestAnimationFrame\(updateWidthStatus\)\)/);
   assert.match(adapter, /this\.revealImage\(root, initialImageKey\)/);
   assert.match(adapter, /noterelay-rednote-layout/);
+  const widthPreview = adapter.match(/const previewWidth = \(width\?: number\) => \{[\s\S]*?^    \};/m)?.[0] ?? "";
+  assert.match(widthPreview, /value\.textContent = width === undefined \? "自适应" : `\$\{width\}%`/);
+  assert.doesNotMatch(widthPreview, /scheduleWidthStatus/);
+  assert.match(adapter, /save\.then\(scheduleWidthStatus, scheduleWidthStatus\)/);
   assert.match(adapter, /document\.fonts\?\.ready/);
   assert.match(adapter, /waitForImages\(root\)/);
   assert.doesNotMatch(adapter, /paginateByCapacity\(/);

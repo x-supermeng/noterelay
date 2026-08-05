@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import test from "node:test";
 import * as esbuild from "esbuild";
@@ -32,6 +32,12 @@ test("migrated wenote renderer preserves semantic WeChat output", async () => {
   assert.match(result.html, /data-wenote-block="section"/);
   assert.match(result.html, /<strong/);
   assert.match(result.plainText, /第一部分/);
+});
+
+test("WeChat interaction icons use valid SVG path data", async () => {
+  const rendererSource = await readFile("src/platforms/wechat/wenote/wechatRenderer.ts", "utf8");
+  assert.doesNotMatch(rendererSource, /8-4 8-11 8-11-8z/);
+  assert.match(rendererSource, /M2\.062 12\.348a1 1 0 0 1 0-\.696/);
 });
 
 test("WeChat images keep their vault source for portable clipboard output", async () => {

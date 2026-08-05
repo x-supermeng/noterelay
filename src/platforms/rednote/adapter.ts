@@ -366,9 +366,13 @@ export class RednoteAdapter implements PlatformAdapter {
       if (!image) return;
       if (width === undefined) this.applyImageWidth(image);
       else this.applyImageWidth(image, width);
-      scheduleWidthStatus();
+      value.textContent = width === undefined ? "自适应" : `${width}%`;
     };
-    const commitWidth = (width?: number) => void context.onRednoteImageWidthChange?.(selector.value, width);
+    const commitWidth = (width?: number) => {
+      const save = context.onRednoteImageWidthChange?.(selector.value, width);
+      if (save) void save.then(scheduleWidthStatus, scheduleWidthStatus);
+      else scheduleWidthStatus();
+    };
     const previewRadius = (radius: number) => {
       const image = selectedImage();
       if (!image) return;
