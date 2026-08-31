@@ -38,7 +38,8 @@ export function renderWechatHtml(markdown: string, options: Partial<RenderOption
   const settings: RenderOptions = { ...DEFAULT_SETTINGS, ...options };
   const parsed = parseMarkdown(markdown);
   const theme = resolveTheme(parsed.frontmatter, settings);
-  const themeInfo = getThemeInfo(theme);
+  const baseThemeInfo = getThemeInfo(theme);
+  const themeInfo = settings.themeInfoOverride ?? baseThemeInfo;
   const warnings: string[] = [];
   const context: RenderContext = { settings, frontmatter: parsed.frontmatter, theme, themeInfo, warnings, sectionIndex: 0, hasHero: false, variables: {} };
   context.variables = buildArticleVariables(context);
@@ -64,8 +65,20 @@ export function renderWechatHtml(markdown: string, options: Partial<RenderOption
     parts.push(renderSignature(context));
   }
 
-  const html = renderShell(parts.filter(Boolean).join("\n"), settings.contentWidth, context);
+  const shell = renderShell(parts.filter(Boolean).join("\n"), settings.contentWidth, context);
+  const html = settings.themeInfoOverride ? replaceLegacyPalette(shell, baseThemeInfo, themeInfo) : shell;
   return { html, plainText: toPlainText(parsed.blocks, parsed.frontmatter, context), warnings };
+}
+
+function replaceLegacyPalette(html: string, base: ThemeInfo, custom: ThemeInfo): string {
+  const replacements: Array<[string, string]> = [
+    [base.accent, custom.accent], [base.light, custom.light], [base.border, custom.border], [base.title, custom.title],
+    [base.text, custom.text], [base.muted, custom.muted], [base.highlight, custom.highlight], [base.deep, custom.deep],
+    [base.codeBg, custom.codeBg], [base.signatureBg, custom.signatureBg]
+  ];
+  return replacements
+    .filter(([from]) => from.toLowerCase() !== "#ffffff")
+    .reduce((result, [from, to]) => result.replace(new RegExp(from, "gi"), to), html);
 }
 
 function resolveTheme(frontmatter: Frontmatter, settings: RenderOptions): BuiltInTheme {
@@ -136,7 +149,9 @@ function renderCallout(block: Extract<ParsedBlock, { type: "callout" }>, context
 
 function renderShell(content: string, width: number, context: RenderContext): string {
   const theme = context.themeInfo;
-  return `<section data-wenote-block="shell" data-wenote-kind="${escapeAttr(context.theme)}" style="max-width:${numberAttr(theme.maxWidth || width)}px;margin:0 auto;background:#FFFFFF;font-family:${escapeAttr(theme.fontFamily)};color:${escapeAttr(theme.text)};line-height:1.8;letter-spacing:0.3px;overflow-x:hidden;">
+  const fontSize = Math.max(14, Math.min(18, context.settings.bodyFontSize ?? 15));
+  const lineHeight = Math.max(1.5, Math.min(2.2, context.settings.bodyLineHeight ?? 1.8));
+  return `<section data-wenote-block="shell" data-wenote-kind="${escapeAttr(context.theme)}" style="max-width:${numberAttr(theme.maxWidth || width)}px;margin:0 auto;background:#FFFFFF;font-family:${escapeAttr(theme.fontFamily)};font-size:${fontSize}px;color:${escapeAttr(theme.text)};line-height:${lineHeight};letter-spacing:0.3px;overflow-x:hidden;">
 ${content}
 </section>`;
 }
@@ -225,22 +240,18 @@ function renderHero(title: string, subtitle: string | undefined, kicker: string 
 function renderLeadQuote(text: string, context: RenderContext): string {
   context.hasHero = true;
   const theme = context.themeInfo;
-  const author = context.frontmatter.author || context.settings.authorName;
   if (theme.layout === "zen") {
-    return `<section data-wenote-block="quote" data-wenote-kind="lead" style="margin:16px 22px 54px;padding:30px 8px;text-align:center;">
+    return `<section data-wenote-block="quote" data-wenote-kind="lead" style="margin:16px 22px 44px;padding:30px 8px;text-align:center;">
   <p style="font-family:${escapeAttr(theme.fontFamily)};font-size:18px;font-weight:600;color:${escapeAttr(theme.title)};margin:0;line-height:2;letter-spacing:.5px;">${inlineMarkdown(text, context)}</p>
-  <p style="font-size:12px;color:${escapeAttr(theme.muted)};margin:22px 0 0;letter-spacing:2px;">${leaf(`—— ${author || variableOrPlaceholder(context, "作者名")}`)}</p>
 </section>`;
   }
   if (theme.layout === "magazine" || theme.layout === "ticket" || theme.layout === "olive") {
     return `<section data-wenote-block="quote" data-wenote-kind="lead" style="margin:0 10px 38px;padding:20px 20px;background:${escapeAttr(theme.light)};border-left:5px solid ${escapeAttr(theme.accent)};box-sizing:border-box;">
   <p style="font-size:17px;font-weight:800;color:${escapeAttr(theme.title)};margin:0;line-height:1.8;">${inlineMarkdown(text, context)}</p>
-  <p style="text-align:right;font-size:12px;color:${escapeAttr(theme.muted)};margin:14px 0 0;">${leaf(`—— ${author || variableOrPlaceholder(context, "作者名")}`)}</p>
 </section>`;
   }
-  return `<section data-wenote-block="quote" data-wenote-kind="lead" style="margin:10px 10px 40px;padding:32px 24px 24px;border-top:1px solid ${escapeAttr(theme.border)};border-bottom:1px solid ${escapeAttr(theme.border)};background:#FFFFFF;">
-  <p style="font-size:18px;font-weight:700;color:${escapeAttr(theme.title)};margin:0 0 8px;line-height:1.7;letter-spacing:0.5px;">${inlineMarkdown(text, context)}</p>
-  ${author ? `<p style="text-align:right;font-size:12px;color:${escapeAttr(theme.muted)};margin:16px 0 0;letter-spacing:1px;">${leaf(`—— ${author}`)}</p>` : ""}
+  return `<section data-wenote-block="quote" data-wenote-kind="lead" style="margin:10px 10px 40px;padding:32px 24px;border-top:1px solid ${escapeAttr(theme.border)};border-bottom:1px solid ${escapeAttr(theme.border)};background:#FFFFFF;">
+  <p style="font-size:18px;font-weight:700;color:${escapeAttr(theme.title)};margin:0;line-height:1.7;letter-spacing:0.5px;">${inlineMarkdown(text, context)}</p>
 </section>`;
 }
 
@@ -437,6 +448,7 @@ function renderSignature(context: RenderContext): string {
   const bio = context.frontmatter.bio || context.settings.authorBio || "{{简介}}";
   const sentence = `我是 ${author}，${bio}${/[。！？.!?]$/.test(bio) ? "" : "。"}`;
   const cta = context.variables["互动引导"] || context.settings.footerCta || DEFAULT_SETTINGS.footerCta;
+  if (theme.footerCard) return renderCustomFooterCard(sentence, cta, context);
   if (theme.layout === "magazine") {
     return `<section data-wenote-block="cta" data-wenote-kind="signature" style="padding:0 20px 24px;">
   <p style="margin:0 0 24px;font-size:14px;line-height:1.9;text-align:justify;color:#374151;">${leaf(replaceArticleVariables(sentence, context))}</p>
@@ -480,13 +492,30 @@ function renderSignature(context: RenderContext): string {
   return `<section data-wenote-block="cta" data-wenote-kind="signature" style="${wrapperStyle}"><section style="${innerStyle}"><p style="margin:0 0 16px;font-size:15px;line-height:1.8;color:${escapeAttr(theme.text)};text-align:justify;">${leaf(replaceArticleVariables(sentence, context))}</p><p style="margin:0 0 20px;font-size:15px;line-height:1.8;color:${escapeAttr(theme.text)};text-align:justify;">${inlineMarkdown(cta, context)}</p></section></section>`;
 }
 
-function renderEngagementActions(variant: "soft-green" | "ticket" | "olive"): string {
+function renderCustomFooterCard(sentence: string, cta: string, context: RenderContext): string {
+  const theme = context.themeInfo;
+  const footer = theme.footerCard;
+  if (!footer) return "";
+  const shadow = footer.shadow === "soft" ? "box-shadow:0 4px 14px rgba(15,23,42,.06);" : "";
+  return `<section data-wenote-block="cta" data-wenote-kind="signature" style="padding:0 20px 24px;">
+  <p style="margin:0 0 24px;font-size:14px;line-height:1.9;text-align:justify;color:${escapeAttr(theme.text)};">${leaf(replaceArticleVariables(sentence, context))}</p>
+  <section style="background:${escapeAttr(footer.background)};border:1px solid ${escapeAttr(footer.borderColor)};border-radius:${footer.borderRadius}px;padding:32px 20px;text-align:center;${shadow}">
+    <p style="font-size:13px;font-weight:700;color:${escapeAttr(footer.textColor)};margin:0 0 20px;line-height:1.6;">${inlineMarkdown(cta, context)}</p>
+    ${renderEngagementActions("custom", context)}
+    <p style="font-size:10px;color:${escapeAttr(footer.mutedColor)};letter-spacing:1px;margin:0;">${leaf("THANKS FOR READING")}</p>
+  </section>
+</section>`;
+}
+
+function renderEngagementActions(variant: "soft-green" | "ticket" | "olive" | "custom", context?: RenderContext): string {
   const actions = variant === "ticket" ? [["like", "点赞"], ["view", "在看"], ["star", "星标"]] : variant === "olive" ? [["like", "赞"], ["view", "在看"], ["star", "收藏"]] : [["like", "点赞"], ["view", "在看"], ["share", "转发"]];
   const items = actions.map(([icon, label], index) => {
     const active = index === 2;
     const spacing = index < actions.length - 1 ? "margin-right:24px;" : "";
-    const box = variant === "ticket" ? `background:${active ? "#F0FDF4" : "#FFFFFF"};border:${active ? "2px solid #059669" : "1px solid #1A1A1A"};border-radius:0;` : variant === "olive" ? `background:${active ? "#D4C9B8" : "#EEEFE9"};border:1px solid ${active ? "#B17816" : "#BFC1B7"};border-radius:6px;` : `background:${active ? "#ECFDF5" : "#FFFFFF"};border:1px solid ${active ? "#A7F3D0" : "#F3F4F6"};border-radius:12px;box-shadow:0 2px 4px rgba(0,0,0,.05);`;
-    const color = active ? (variant === "olive" ? "#23251D" : "#059669") : variant === "olive" ? "#4D4F46" : "#4B5563";
+    const footer = context?.themeInfo.footerCard;
+    const customBox = footer ? `background:${escapeAttr(active ? footer.activeIconBackground : footer.iconBackground)};border:1px solid ${escapeAttr(active ? context.themeInfo.accent : footer.borderColor)};border-radius:${footer.iconRadius}px;${footer.shadow === "soft" ? "box-shadow:0 2px 4px rgba(15,23,42,.05);" : ""}` : "";
+    const box = variant === "custom" ? customBox : variant === "ticket" ? `background:${active ? "#F0FDF4" : "#FFFFFF"};border:${active ? "2px solid #059669" : "1px solid #1A1A1A"};border-radius:0;` : variant === "olive" ? `background:${active ? "#D4C9B8" : "#EEEFE9"};border:1px solid ${active ? "#B17816" : "#BFC1B7"};border-radius:6px;` : `background:${active ? "#ECFDF5" : "#FFFFFF"};border:1px solid ${active ? "#A7F3D0" : "#F3F4F6"};border-radius:12px;box-shadow:0 2px 4px rgba(0,0,0,.05);`;
+    const color = variant === "custom" && footer && context ? (active ? context.themeInfo.accent : footer.mutedColor) : active ? (variant === "olive" ? "#23251D" : "#059669") : variant === "olive" ? "#4D4F46" : "#4B5563";
     return `<section style="text-align:center;color:${color};${spacing}"><section style="width:40px;height:40px;display:flex;align-items:center;justify-content:center;margin:0 auto 6px;${box}">${engagementSvg(icon)}</section><span style="font-size:10px;font-weight:600;">${leaf(label)}</span></section>`;
   }).join("");
   return `<section style="display:flex;justify-content:center;margin-bottom:16px;">${items}</section>`;

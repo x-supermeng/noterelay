@@ -3,7 +3,7 @@
 [简体中文说明](README.zh-CN.md)
 
 ![Obsidian](https://img.shields.io/badge/Obsidian-Desktop-7C3AED?logo=obsidian&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.1.7-blue)
+![Version](https://img.shields.io/badge/version-0.1.8-blue)
 ![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-green)
 
 NoteRelay is an Obsidian desktop plugin for Markdown creators. It turns the active note into platform-specific previews and clipboard content for WeChat Official Accounts, Toutiao, Xiaohongshu, and X. It does not sign in to social platforms, store publishing credentials, or publish content automatically.
@@ -12,7 +12,7 @@ NoteRelay is an Obsidian desktop plugin for Markdown creators. It turns the acti
 
 | Platform | Preview and formatting | Output |
 | --- | --- | --- |
-| WeChat Official Accounts | Six built-in themes, Markdown rich text, account variables, images, and code blocks | Copy inline-styled HTML with a plain-text fallback |
+| WeChat Official Accounts | Six built-in themes, validated AI-generated JSON themes, Markdown rich text, account variables, images, and code blocks | Copy inline-styled HTML with a plain-text fallback |
 | Toutiao | A fixed native preview modeled on the official editor, account variables, and an ending signature | Copy structured HTML with a plain-text fallback |
 | Xiaohongshu | Fixed 3:4 HD cards, automatic pagination, eleven themes, default and memo templates, backgrounds, avatars, and signatures | Download the current page, copy the current PNG, or export all pages as a ZIP archive |
 | X | Long-form rich-text preview, title handling, table-to-list conversion, media position markers, and a media checklist | Copy rich text and plain text; upload images, GIFs, and videos natively in X |
@@ -176,11 +176,11 @@ The generated `main.js` file is not committed to the repository. When a maintain
 - `manifest.json`
 - `styles.css`
 
-For example, to release `0.1.7`:
+For example, to release `0.1.8`:
 
 ```bash
-git tag 0.1.7
-git push origin 0.1.7
+git tag 0.1.8
+git push origin 0.1.8
 ```
 
 ## Project structure

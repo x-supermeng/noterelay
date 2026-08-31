@@ -3,6 +3,7 @@ import type NoteRelayPlugin from "../main";
 import { AVATAR_ALLOWED_TYPES, AVATAR_MAX_FILE_BYTES, AVATAR_OUTPUT_SIZE, normalizeAvatar } from "../core/avatar";
 import { PLATFORM_IDS, PLATFORM_LABELS } from "../core/platforms";
 import type { PlatformId, SocialAccount } from "../types";
+import { CustomWechatThemesModal } from "./customWechatThemesModal";
 
 const ACCOUNT_FIELD_USAGE: Record<PlatformId, { handle: boolean; avatar: boolean; signature: boolean }> = {
   wechat: { handle: false, avatar: false, signature: true },
@@ -38,6 +39,12 @@ export class NoteRelaySettingTab extends PluginSettingTab {
             await this.plugin.saveSettings();
           }));
     }
+
+    new Setting(containerEl).setName("公众号自定义主题").setHeading();
+    new Setting(containerEl)
+      .setName("AI 生成主题配置")
+      .setDesc("复制带注释规范的提示词，让 AI 生成纯 JSON；导入后可在公众号主题列表选择，并随账号记忆。")
+      .addButton((button) => button.setButtonText("管理自定义主题").setCta().onClick(() => new CustomWechatThemesModal(this.app, this.plugin, () => this.display()).open()));
 
     containerEl.createEl("p", { text: "账号仅用于预览署名和复制内容，不保存密码、Cookie 或发布凭据。" });
 

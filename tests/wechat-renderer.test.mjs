@@ -121,3 +121,22 @@ test("built-in themes do not inject automatic directory cards or generic English
     assert.doesNotMatch(result.html, />QUOTE</);
   }
 });
+
+test("leading Markdown quotes emphasize content without injecting an account signature", async () => {
+  const bundlePath = ".tmp/noterelay-wechat-quote-no-author.mjs";
+  await esbuild.build({ entryPoints: ["src/platforms/wechat/wenote/wechatRenderer.ts"], outfile: bundlePath, bundle: true, platform: "node", format: "esm", logLevel: "silent" });
+  const { renderWechatHtml } = await import(`${pathToFileURL(`${process.cwd()}/${bundlePath}`).href}?test=${Date.now()}`);
+  for (const theme of ["moyu-green", "red-white", "graphite-minimal", "zen-whitespace", "moyu-ticket", "olive-journal"]) {
+    const result = renderWechatHtml("> Agent = Model + Harness\n\n正文。", {
+      defaultTheme: theme,
+      themeOverride: theme,
+      lastPreviewTheme: theme,
+      authorName: "超级猛",
+      autoSignature: false,
+      safeMode: true
+    });
+    assert.match(result.html, /data-wenote-block="quote" data-wenote-kind="lead"/);
+    assert.match(result.plainText, /Agent = Model \+ Harness/);
+    assert.doesNotMatch(result.html, /超级猛|作者名/);
+  }
+});

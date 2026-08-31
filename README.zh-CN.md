@@ -3,7 +3,7 @@
 [English README](README.md)
 
 ![Obsidian](https://img.shields.io/badge/Obsidian-Desktop-7C3AED?logo=obsidian&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.1.7-blue)
+![Version](https://img.shields.io/badge/version-0.1.8-blue)
 ![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-green)
 
 NoteRelay（文递）是一款面向内容创作者的 Obsidian 桌面插件。它只负责把当前 Markdown 笔记转换成适合不同平台的预览和剪贴板内容，不登录平台、不保存发布凭据，也不会自动发送文章。
@@ -12,7 +12,7 @@ NoteRelay（文递）是一款面向内容创作者的 Obsidian 桌面插件。�
 
 | 平台    | 预览与排版                                        | 输出方式                          |
 | ----- | -------------------------------------------- | ----------------------------- |
-| 微信公众号 | 6 套内置主题、Markdown 富文本、账号变量、图片和代码块             | 复制带内联样式的 HTML，同时提供纯文本后备       |
+| 微信公众号 | 6 套内置主题、经校验的 AI JSON 自定义主题、Markdown 富文本、账号变量、图片和代码块 | 复制带内联样式的 HTML，同时提供纯文本后备       |
 | 头条号   | 参考官方编辑器的固定原生预览、账号变量与文末签名                    | 复制结构化 HTML，同时提供纯文本后备             |
 | 小红书   | 固定 3:4 高清卡片、自动分页、11 套主题、默认/备忘录模板、背景图、账号头像与署名 | 下载当前页、复制当前 PNG、全部页面导出 ZIP     |
 | X     | 长文富文本预览、标题处理、表格转列表、媒体位置提示与媒体清单               | 复制富文本和纯文本；图片、GIF、视频需在 X 中原生上传 |
@@ -176,11 +176,11 @@ styles.css
 - `manifest.json`
 - `styles.css`
 
-例如发布 `0.1.7`：
+例如发布 `0.1.8`：
 
 ```bash
-git tag 0.1.7
-git push origin 0.1.7
+git tag 0.1.8
+git push origin 0.1.8
 ```
 
 ## 项目结构

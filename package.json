@@ -1,6 +1,6 @@
 {
   "name": "obsidian-noterelay",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Preview and copy Obsidian notes for WeChat, Toutiao, Xiaohongshu and X.",
   "license": "AGPL-3.0-or-later",
   "type": "module",

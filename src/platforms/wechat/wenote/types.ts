@@ -1,3 +1,5 @@
+import type { ThemeInfo } from "./themeCss";
+
 export type BuiltInTheme = "moyu-green" | "red-white" | "graphite-minimal" | "zen-whitespace" | "moyu-ticket" | "olive-journal";
 
 export interface CustomCssPreset {
@@ -28,6 +30,9 @@ export interface WeChatLayoutSettings {
 export interface RenderOptions extends WeChatLayoutSettings {
   resolveImageSrc?: (src: string) => string;
   themeOverride?: BuiltInTheme;
+  themeInfoOverride?: ThemeInfo;
+  bodyFontSize?: number;
+  bodyLineHeight?: number;
   customCss: string;
   useCustomCss: boolean;
   safeMode: boolean;

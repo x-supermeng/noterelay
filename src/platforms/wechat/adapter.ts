@@ -2,6 +2,7 @@ import { copyRichHtml } from "../../core/clipboard";
 import { setSanitizedHtml } from "../../core/dom";
 import type { RenderContext } from "../../types";
 import type { PlatformAdapter } from "../platform";
+import { baseThemeId, customWechatThemeInfo, findCustomWechatTheme } from "./customTheme";
 import { isBuiltInTheme } from "./wenote/themeCss";
 import type { BuiltInTheme, RenderResult } from "./wenote/types";
 import { makeHtmlWeChatCompatible } from "./wenote/wechatCompat";
@@ -56,12 +57,16 @@ async function inlineLocalImages(html: string, context: RenderContext): Promise<
 }
 
 function renderWenote(context: RenderContext): RenderResult {
-  const theme = resolveWenoteTheme(context.theme.id);
+  const customTheme = findCustomWechatTheme(context.settings, context.theme.id);
+  const theme = customTheme ? baseThemeId(customTheme.baseLayout) : resolveWenoteTheme(context.theme.id);
   const articleVariables = serializeAccountVariables(context);
   return renderWechatHtml(context.note.source, {
     defaultTheme: theme,
     lastPreviewTheme: theme,
     themeOverride: theme,
+    themeInfoOverride: customTheme ? customWechatThemeInfo(customTheme) : undefined,
+    bodyFontSize: customTheme?.typography.baseFontSize,
+    bodyLineHeight: customTheme?.typography.lineHeight,
     accentColor: context.theme.tokens.accent,
     contentWidth: context.theme.tokens.contentWidth,
     authorName: context.account?.name ?? "",

@@ -138,7 +138,7 @@ test("settings expose only account fields used by each platform and preview redn
   assert.match(source, /wechat: \{ handle: false, avatar: false, signature: true \}/);
   assert.match(source, /rednote: \{ handle: true, avatar: true, signature: true \}/);
   assert.match(source, /x: \{ handle: true, avatar: false, signature: true \}/);
-  assert.doesNotMatch(source, /自定义主题|导入主题 JSON|新建主题|编辑 JSON/);
+  assert.match(source, /公众号自定义主题/);
   assert.match(source, /chooseAvatar/);
   const avatar = await import("node:fs/promises").then(({ readFile }) => readFile("src/core/avatar.ts", "utf8"));
   assert.match(avatar, /AVATAR_MAX_FILE_BYTES = 8 \* 1024 \* 1024/);

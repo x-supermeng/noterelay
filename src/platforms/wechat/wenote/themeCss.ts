@@ -1,7 +1,8 @@
+import type { WechatFooterCardStyle } from "../../../types";
 import type { BuiltInTheme } from "./types";
 
 export interface ThemeInfo {
-  id: BuiltInTheme;
+  id: string;
   label: string;
   accent: string;
   light: string;
@@ -17,6 +18,7 @@ export interface ThemeInfo {
   maxWidth: number;
   layout: "magazine" | "red-editorial" | "graphite" | "zen" | "ticket" | "olive";
   fontFamily: string;
+  footerCard?: WechatFooterCardStyle;
   css: string;
 }
 

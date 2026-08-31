@@ -42,6 +42,55 @@ export interface SocialTheme {
   builtIn: boolean;
 }
 
+export type WechatBaseLayout = "magazine" | "red-editorial" | "graphite" | "zen" | "ticket" | "olive";
+export type WechatFontPreset = "system" | "pingfang" | "microsoft-yahei" | "serif" | "kaiti" | "fangsong";
+
+export interface WechatFooterCardStyle {
+  background: string;
+  borderColor: string;
+  textColor: string;
+  mutedColor: string;
+  iconBackground: string;
+  activeIconBackground: string;
+  borderRadius: number;
+  iconRadius: number;
+  shadow: "none" | "soft";
+}
+
+export interface CustomWechatTheme {
+  schemaVersion: 1;
+  id: string;
+  name: string;
+  description: string;
+  baseLayout: WechatBaseLayout;
+  industryTags: string[];
+  sceneTags: string[];
+  styleTags: string[];
+  colors: {
+    accent: string;
+    light: string;
+    border: string;
+    title: string;
+    text: string;
+    muted: string;
+    highlight: string;
+    deep: string;
+    codeBackground: string;
+    signatureBackground: string;
+  };
+  typography: {
+    fontPreset: WechatFontPreset;
+    baseFontSize: number;
+    lineHeight: number;
+  };
+  decoration: {
+    underlineWidth: 1 | 2 | 3;
+    underlineWeight: 500 | 600 | 700;
+  };
+  footer?: WechatFooterCardStyle;
+  contentWidth: number;
+}
+
 export interface AccountPreferences {
   themeId?: string;
   rednoteTemplateId?: RednoteTemplateId;
@@ -58,6 +107,7 @@ export interface PluginSettings {
   activeAccountIds: Partial<Record<PlatformId, string>>;
   activeThemeIds: Partial<Record<PlatformId, string>>;
   accountPreferences: Record<string, AccountPreferences>;
+  customWechatThemes: unknown[];
   rednoteSplitHeading: 1 | 2;
   rednoteCopyScale: number;
   rednoteTemplateId: RednoteTemplateId;

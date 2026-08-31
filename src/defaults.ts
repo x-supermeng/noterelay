@@ -16,6 +16,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
     x: "x-clean"
   },
   accountPreferences: {},
+  customWechatThemes: [],
   rednoteSplitHeading: 2,
   rednoteCopyScale: 2,
   rednoteTemplateId: "default",

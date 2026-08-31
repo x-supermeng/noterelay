@@ -2,6 +2,21 @@
 
 All notable changes to NoteRelay are documented in this file.
 
+## [0.1.8] - 2026-08-31
+
+### Added
+
+- Added validated AI-generated JSON themes for WeChat, including a documented prompt template, safe palette and typography controls, and per-account theme selection.
+- Added a standard configurable footer engagement card for custom WeChat themes, with controlled colors, corner radii, and shadow options.
+
+### Changed
+
+- Changed WeChat Markdown quote blocks to emphasize content without automatically injecting the account name or author signature.
+- Improved the custom-theme modal so controls wrap on narrow windows without horizontal scrolling.
+- Preserved invalid imported custom-theme JSON as repairable data while excluding it from rendering and theme selection.
+
+[0.1.8]: https://github.com/x-supermeng/noterelay/compare/0.1.7...0.1.8
+
 ## [0.1.7] - 2026-08-31
 
 ### Added

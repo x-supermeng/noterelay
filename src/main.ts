@@ -45,6 +45,10 @@ export default class NoteRelayPlugin extends Plugin {
       this.settings.accountPreferences = {};
       await this.saveSettings();
     }
+    if (!Array.isArray(this.settings.customWechatThemes)) {
+      this.settings.customWechatThemes = [];
+      await this.saveSettings();
+    }
     if (this.settings.activeThemeIds.wechat === "clean-editorial") {
       this.settings.activeThemeIds.wechat = "moyu-green";
       await this.saveSettings();

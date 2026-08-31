@@ -232,7 +232,7 @@ export class NoteRelayView extends ItemView {
     const group = container.createDiv({ cls: "noterelay-control-group" });
     group.createEl("label", { text: "主题" });
     const select = group.createEl("select", { attr: { "aria-label": `${PLATFORM_LABELS[platform]}主题` } });
-    for (const theme of listThemes(platform)) select.createEl("option", { value: theme.id, text: theme.name });
+    for (const theme of listThemes(settings, platform)) select.createEl("option", { value: theme.id, text: theme.name });
     select.value = resolveTheme(settings, platform).id;
     select.addEventListener("change", () => void (async () => {
       this.plugin.settings.activeThemeIds[platform] = select.value;
@@ -262,7 +262,7 @@ export class NoteRelayView extends ItemView {
       rememberAccountPreferences(this.plugin.settings, account, { rednoteTemplateId: this.plugin.settings.rednoteTemplateId });
       await this.plugin.saveSettings(); this.render();
     });
-    selectControl("主题", "小红书主题", listThemes("rednote").map((item) => ({ value: item.id, text: item.name })), resolveTheme(settings, "rednote").id, async (value) => {
+    selectControl("主题", "小红书主题", listThemes(settings, "rednote").map((item) => ({ value: item.id, text: item.name })), resolveTheme(settings, "rednote").id, async (value) => {
       this.plugin.settings.activeThemeIds.rednote = value;
       rememberAccountPreferences(this.plugin.settings, account, { themeId: value });
       await this.plugin.saveSettings(); this.render();
