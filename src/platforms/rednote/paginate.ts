@@ -7,7 +7,9 @@ export function splitByHeading(markdown: string, level: 1 | 2): string[] {
   for (const line of lines) {
     const fenceMatch = line.match(/^ {0,3}(```|~~~)/)?.[1] as "```" | "~~~" | undefined;
     if (fenceMatch) fence = fence ? (fence === fenceMatch ? undefined : fence) : fenceMatch;
-    if (!fence && heading.test(line) && current.some((item) => item.trim())) {
+    const isPageHeading = !fence && heading.test(line);
+    const keepWithLeadingTitle = level === 2 && isPageHeading && containsOnlyLeadingH1(current);
+    if (isPageHeading && current.some((item) => item.trim()) && !keepWithLeadingTitle) {
       pages.push(current.join("\n").trim());
       current = [line];
     } else {
@@ -16,6 +18,11 @@ export function splitByHeading(markdown: string, level: 1 | 2): string[] {
   }
   if (current.some((item) => item.trim())) pages.push(current.join("\n").trim());
   return (pages.length ? pages : [markdown]).flatMap(splitByHorizontalRule);
+}
+
+function containsOnlyLeadingH1(lines: string[]): boolean {
+  const content = lines.filter((line) => line.trim());
+  return content.length === 1 && /^ {0,3}#(?!#)[ \t]+.+?(?:[ \t]+#+)?[ \t]*$/.test(content[0] ?? "");
 }
 
 export function paginateByCapacity(pages: string[], fontSize: number, aspectRatio: number, template: "default" | "notes"): string[] {

@@ -2,6 +2,21 @@
 
 All notable changes to NoteRelay are documented in this file.
 
+## [0.1.7] - 2026-08-31
+
+### Added
+
+- Added Toutiao preview and rich-text copy support, with fixed editor-compatible formatting and optional account signatures.
+- Added per-platform visibility toggles for the preview tabs.
+- Added per-account presentation memory for WeChat themes and Xiaohongshu templates, themes, fonts, font sizes, and background settings.
+
+### Changed
+
+- Updated the interface, documentation, and platform guidance to include Toutiao.
+- Kept an article title and its first Xiaohongshu level-two section together when pagination begins.
+
+[0.1.7]: https://github.com/x-supermeng/noterelay/compare/0.1.6...0.1.7
+
 ## [0.1.5] - 2026-08-05
 
 ### Added

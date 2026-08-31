@@ -2,12 +2,20 @@ import type { PluginSettings } from "./types";
 
 export const DEFAULT_SETTINGS: PluginSettings = {
   accounts: [],
+  enabledPlatforms: {
+    wechat: true,
+    toutiao: true,
+    rednote: true,
+    x: true
+  },
   activeAccountIds: {},
   activeThemeIds: {
     wechat: "moyu-green",
+    toutiao: "toutiao-native",
     rednote: "default",
     x: "x-clean"
   },
+  accountPreferences: {},
   rednoteSplitHeading: 2,
   rednoteCopyScale: 2,
   rednoteTemplateId: "default",

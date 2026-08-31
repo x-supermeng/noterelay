@@ -1,4 +1,4 @@
-export type PlatformId = "wechat" | "rednote" | "x";
+export type PlatformId = "wechat" | "toutiao" | "rednote" | "x";
 
 export interface SocialAccount {
   id: string;
@@ -42,10 +42,22 @@ export interface SocialTheme {
   builtIn: boolean;
 }
 
+export interface AccountPreferences {
+  themeId?: string;
+  rednoteTemplateId?: RednoteTemplateId;
+  rednoteFontFamily?: string;
+  rednoteFontSize?: number;
+  rednoteBackgroundImage?: string;
+  rednoteBackgroundScale?: number;
+  rednoteBackgroundPosition?: { x: number; y: number };
+}
+
 export interface PluginSettings {
   accounts: SocialAccount[];
+  enabledPlatforms: Record<PlatformId, boolean>;
   activeAccountIds: Partial<Record<PlatformId, string>>;
   activeThemeIds: Partial<Record<PlatformId, string>>;
+  accountPreferences: Record<string, AccountPreferences>;
   rednoteSplitHeading: 1 | 2;
   rednoteCopyScale: number;
   rednoteTemplateId: RednoteTemplateId;

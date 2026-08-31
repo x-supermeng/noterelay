@@ -1,5 +1,6 @@
 import { ItemView, Notice, WorkspaceLeaf, requestUrl, setIcon } from "obsidian";
 import type NoteRelayPlugin from "../main";
+import { rememberAccountPreferences, resolveSelectedAccount, settingsForAccount } from "../core/accountPreferences";
 import { setSanitizedHtml } from "../core/dom";
 import { parseNote } from "../core/markdown";
 import { arrayBufferToBase64, imageMimeType } from "../core/imageData";
@@ -7,6 +8,7 @@ import { ACCOUNT_LABELS, PLATFORM_IDS, PLATFORM_LABELS } from "../core/platforms
 import { RednoteAdapter } from "../platforms/rednote/adapter";
 import { REDNOTE_FONTS, REDNOTE_TEMPLATES } from "../platforms/rednote/presets";
 import type { PlatformAdapter } from "../platforms/platform";
+import { ToutiaoAdapter } from "../platforms/toutiao/adapter";
 import { WechatAdapter } from "../platforms/wechat/adapter";
 import { XAdapter } from "../platforms/x/adapter";
 import { listThemes, resolveTheme } from "../themes/themeService";
@@ -20,12 +22,14 @@ export const NOTERELAY_VIEW = "noterelay-view";
 const REDNOTE_ADAPTER = new RednoteAdapter();
 const ADAPTERS: Record<PlatformId, PlatformAdapter> = {
   wechat: new WechatAdapter(),
+  toutiao: new ToutiaoAdapter(),
   rednote: REDNOTE_ADAPTER,
   x: new XAdapter()
 };
 
 const COPY_LABELS: Record<PlatformId, string> = {
   wechat: "一键复制公众号文章",
+  toutiao: "一键复制头条号文章",
   rednote: "复制当前图片",
   x: "复制 X 长文格式"
 };
@@ -52,6 +56,9 @@ export class NoteRelayView extends ItemView {
 
   render(): void {
     const version = ++this.renderVersion;
+    const configuredPlatforms = PLATFORM_IDS.filter((platform) => this.plugin.settings.enabledPlatforms[platform] !== false);
+    const enabledPlatforms = configuredPlatforms.length ? configuredPlatforms : ["wechat" as PlatformId];
+    if (!enabledPlatforms.includes(this.platform)) this.platform = enabledPlatforms[0] ?? "wechat";
     const platform = this.platform;
     this.context = undefined;
     this.previewRoot = undefined;
@@ -61,14 +68,17 @@ export class NoteRelayView extends ItemView {
     container.addClass("noterelay-view");
 
     const shell = container.createDiv({ cls: "noterelay-shell" });
-    this.renderPlatformTabs(shell, platform);
+    this.renderPlatformTabs(shell, platform, enabledPlatforms);
 
     const accounts = this.plugin.settings.accounts.filter((account) => account.platform === platform && account.enabled);
+    const account = resolveSelectedAccount(this.plugin.settings, platform, accounts);
+    const effectiveSettings = settingsForAccount(this.plugin.settings, account);
     const configuration = shell.createDiv({ cls: "noterelay-configuration" });
-    if (platform === "rednote") this.renderRednoteControls(configuration, accounts);
+    if (platform === "rednote") this.renderRednoteControls(configuration, accounts, account, effectiveSettings);
     else {
       this.renderAccountControl(configuration, platform, accounts);
-      this.renderThemeControl(configuration, platform);
+      if (platform === "toutiao") configuration.addClass("is-single");
+      else this.renderThemeControl(configuration, platform, account, effectiveSettings);
     }
 
     const previewPanel = shell.createDiv({ cls: "noterelay-preview-panel" });
@@ -103,12 +113,11 @@ export class NoteRelayView extends ItemView {
     void this.app.vault.read(activeFile).then((source) => {
       if (version !== this.renderVersion || this.app.workspace.getActiveFile() !== activeFile) return;
       const note = parseNote(source, activeFile.basename);
-      const accountId = this.plugin.settings.activeAccountIds[platform];
       const context: RenderContext = {
         note,
-        account: accounts.find((account) => account.id === accountId) ?? accounts[0],
-        theme: resolveTheme(this.plugin.settings, platform),
-        settings: this.plugin.settings,
+        account,
+        theme: resolveTheme(effectiveSettings, platform),
+        settings: effectiveSettings,
         notePath: activeFile.path,
         rednoteFocusImageKey: this.rednoteFocusImageKey,
         onRednoteImageWidthChange: async (imageKey, width) => {
@@ -166,9 +175,10 @@ export class NoteRelayView extends ItemView {
     });
   }
 
-  private renderPlatformTabs(shell: HTMLElement, activePlatform: PlatformId): void {
+  private renderPlatformTabs(shell: HTMLElement, activePlatform: PlatformId, platforms: readonly PlatformId[]): void {
     const tabs = shell.createDiv({ cls: "noterelay-platform-tabs", attr: { role: "tablist", "aria-label": "发布平台" } });
-    PLATFORM_IDS.forEach((platform) => {
+    tabs.setCssProps({ "--noterelay-platform-count": String(platforms.length) });
+    platforms.forEach((platform) => {
       const button = tabs.createEl("button", {
         cls: `noterelay-platform-tab is-${platform}${platform === activePlatform ? " is-active" : ""}`,
         attr: {
@@ -197,6 +207,10 @@ export class NoteRelayView extends ItemView {
       logo.createSpan({ text: "RED" });
       return;
     }
+    if (platform === "toutiao") {
+      logo.createSpan({ text: "头条" });
+      return;
+    }
     logo.createSpan({ text: "𝕏" });
   }
 
@@ -206,7 +220,7 @@ export class NoteRelayView extends ItemView {
     const select = group.createEl("select", { attr: { "aria-label": ACCOUNT_LABELS[platform] } });
     select.createEl("option", { value: "", text: accounts.length ? "不使用账号署名" : "尚未配置账号" });
     for (const account of accounts) select.createEl("option", { value: account.id, text: account.name });
-    select.value = this.plugin.settings.activeAccountIds[platform] ?? "";
+    select.value = resolveSelectedAccount(this.plugin.settings, platform, accounts)?.id ?? "";
     select.addEventListener("change", () => void (async () => {
       this.plugin.settings.activeAccountIds[platform] = select.value;
       await this.plugin.saveSettings();
@@ -214,20 +228,21 @@ export class NoteRelayView extends ItemView {
     })());
   }
 
-  private renderThemeControl(container: HTMLElement, platform: PlatformId): void {
+  private renderThemeControl(container: HTMLElement, platform: PlatformId, account: SocialAccount | undefined, settings: RenderContext["settings"]): void {
     const group = container.createDiv({ cls: "noterelay-control-group" });
     group.createEl("label", { text: "主题" });
     const select = group.createEl("select", { attr: { "aria-label": `${PLATFORM_LABELS[platform]}主题` } });
     for (const theme of listThemes(platform)) select.createEl("option", { value: theme.id, text: theme.name });
-    select.value = resolveTheme(this.plugin.settings, platform).id;
+    select.value = resolveTheme(settings, platform).id;
     select.addEventListener("change", () => void (async () => {
       this.plugin.settings.activeThemeIds[platform] = select.value;
+      rememberAccountPreferences(this.plugin.settings, account, { themeId: select.value });
       await this.plugin.saveSettings();
       this.render();
     })());
   }
 
-  private renderRednoteControls(container: HTMLElement, accounts: SocialAccount[]): void {
+  private renderRednoteControls(container: HTMLElement, accounts: SocialAccount[], account: SocialAccount | undefined, settings: RenderContext["settings"]): void {
     container.addClass("is-rednote");
     const selectControl = (label: string, ariaLabel: string, options: Array<{ value: string; text: string }>, value: string, onChange: (value: string) => Promise<void>) => {
       const group = container.createDiv({ cls: "noterelay-rednote-control" });
@@ -237,30 +252,34 @@ export class NoteRelayView extends ItemView {
       select.value = value;
       select.addEventListener("change", () => void onChange(select.value));
     };
-    const selectedAccountId = this.plugin.settings.activeAccountIds.rednote ?? accounts[0]?.id ?? "";
+    const selectedAccountId = account?.id ?? "";
     selectControl("账号", "小红书账号", accounts.length ? accounts.map((account) => ({ value: account.id, text: account.name })) : [{ value: "", text: "尚未配置账号" }], selectedAccountId, async (value) => {
       this.plugin.settings.activeAccountIds.rednote = value;
       await this.plugin.saveSettings(); this.render();
     });
-    selectControl("模板", "小红书图文模板", REDNOTE_TEMPLATES.map((item) => ({ value: item.id, text: item.name })), this.plugin.settings.rednoteTemplateId, async (value) => {
+    selectControl("模板", "小红书图文模板", REDNOTE_TEMPLATES.map((item) => ({ value: item.id, text: item.name })), settings.rednoteTemplateId, async (value) => {
       this.plugin.settings.rednoteTemplateId = value as typeof this.plugin.settings.rednoteTemplateId;
+      rememberAccountPreferences(this.plugin.settings, account, { rednoteTemplateId: this.plugin.settings.rednoteTemplateId });
       await this.plugin.saveSettings(); this.render();
     });
-    selectControl("主题", "小红书主题", listThemes("rednote").map((item) => ({ value: item.id, text: item.name })), resolveTheme(this.plugin.settings, "rednote").id, async (value) => {
+    selectControl("主题", "小红书主题", listThemes("rednote").map((item) => ({ value: item.id, text: item.name })), resolveTheme(settings, "rednote").id, async (value) => {
       this.plugin.settings.activeThemeIds.rednote = value;
+      rememberAccountPreferences(this.plugin.settings, account, { themeId: value });
       await this.plugin.saveSettings(); this.render();
     });
-    selectControl("字体", "小红书字体", REDNOTE_FONTS.map((item) => ({ value: item.value, text: item.name })), this.plugin.settings.rednoteFontFamily, async (value) => {
+    selectControl("字体", "小红书字体", REDNOTE_FONTS.map((item) => ({ value: item.value, text: item.name })), settings.rednoteFontFamily, async (value) => {
       this.plugin.settings.rednoteFontFamily = value;
+      rememberAccountPreferences(this.plugin.settings, account, { rednoteFontFamily: value });
       await this.plugin.saveSettings(); this.render();
     });
     const fontGroup = container.createDiv({ cls: "noterelay-rednote-control is-font-size" });
     fontGroup.createEl("label", { text: "字号" });
     const decrease = fontGroup.createEl("button", { text: "−", attr: { type: "button", "aria-label": "减小字号" } });
-    const fontValue = fontGroup.createSpan({ text: String(this.plugin.settings.rednoteFontSize) });
+    const fontValue = fontGroup.createSpan({ text: String(settings.rednoteFontSize) });
     const increase = fontGroup.createEl("button", { text: "+", attr: { type: "button", "aria-label": "增大字号" } });
     const changeFontSize = async (delta: number) => {
-      this.plugin.settings.rednoteFontSize = Math.max(14, Math.min(42, this.plugin.settings.rednoteFontSize + delta));
+      this.plugin.settings.rednoteFontSize = Math.max(14, Math.min(42, settings.rednoteFontSize + delta));
+      rememberAccountPreferences(this.plugin.settings, account, { rednoteFontSize: this.plugin.settings.rednoteFontSize });
       await this.plugin.saveSettings(); this.render();
     };
     decrease.addEventListener("click", () => void changeFontSize(-1));
@@ -270,7 +289,7 @@ export class NoteRelayView extends ItemView {
     const backgroundButton = backgroundGroup.createEl("button", { text: "背景", attr: { type: "button", "aria-label": "设置小红书背景图片" } });
     setIcon(backgroundButton, "image");
     backgroundButton.createSpan({ text: "背景" });
-    backgroundButton.addEventListener("click", () => new RednoteBackgroundModal(this.app, this.plugin, () => this.render()).open());
+    backgroundButton.addEventListener("click", () => new RednoteBackgroundModal(this.app, this.plugin, account, () => this.render()).open());
   }
 
   private renderEmptyState(stage: HTMLElement): void {

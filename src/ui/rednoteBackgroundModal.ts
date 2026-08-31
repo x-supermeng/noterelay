@@ -1,6 +1,8 @@
 import { App, Modal, Setting } from "obsidian";
 import type NoteRelayPlugin from "../main";
+import { rememberAccountPreferences, settingsForAccount } from "../core/accountPreferences";
 import { REDNOTE_BACKGROUNDS } from "../platforms/rednote/presets";
+import type { SocialAccount } from "../types";
 
 export class RednoteBackgroundModal extends Modal {
   private image: string;
@@ -10,11 +12,12 @@ export class RednoteBackgroundModal extends Modal {
   private dragging = false;
   private dragStart = { x: 0, y: 0 };
 
-  constructor(app: App, private readonly plugin: NoteRelayPlugin, private readonly onApply?: () => void) {
+  constructor(app: App, private readonly plugin: NoteRelayPlugin, private readonly account?: SocialAccount, private readonly onApply?: () => void) {
     super(app);
-    this.image = plugin.settings.rednoteBackgroundImage;
-    this.scale = plugin.settings.rednoteBackgroundScale;
-    this.position = { ...plugin.settings.rednoteBackgroundPosition };
+    const settings = settingsForAccount(plugin.settings, account);
+    this.image = settings.rednoteBackgroundImage;
+    this.scale = settings.rednoteBackgroundScale;
+    this.position = { ...settings.rednoteBackgroundPosition };
   }
 
   onOpen(): void {
@@ -50,6 +53,11 @@ export class RednoteBackgroundModal extends Modal {
       this.plugin.settings.rednoteBackgroundImage = this.image;
       this.plugin.settings.rednoteBackgroundScale = this.scale;
       this.plugin.settings.rednoteBackgroundPosition = this.position;
+      rememberAccountPreferences(this.plugin.settings, this.account, {
+        rednoteBackgroundImage: this.image,
+        rednoteBackgroundScale: this.scale,
+        rednoteBackgroundPosition: { ...this.position }
+      });
       await this.plugin.saveSettings();
       this.close();
       this.onApply?.();

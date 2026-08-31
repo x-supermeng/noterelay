@@ -13,12 +13,12 @@ export class TutorialModal extends Modal {
     setIcon(icon, "book-open");
     const title = header.createDiv();
     title.createEl("h2", { text: "NoteRelay 使用教程" });
-    title.createEl("p", { text: "一篇笔记，适配三个内容平台。" });
+    title.createEl("p", { text: "一篇笔记，适配四个内容平台。" });
 
     const steps = this.contentEl.createDiv({ cls: "noterelay-tutorial-steps" });
     this.createStep(steps, "1", "打开笔记", "在 Obsidian 中打开需要排版的 Markdown 笔记。", "file-text");
-    this.createStep(steps, "2", "选择平台", "在首页顶部切换公众号、小红书或 X。", "panels-top-left");
-    this.createStep(steps, "3", "选择账号和主题", "账号资料用于署名；主题决定预览和复制样式。", "palette");
+    this.createStep(steps, "2", "选择平台", "在首页顶部切换公众号、头条号、小红书或 X。", "panels-top-left");
+    this.createStep(steps, "3", "选择账号和排版", "账号资料用于署名；支持主题的平台可继续选择预览样式。", "palette");
     this.createStep(steps, "4", "检查并复制", "确认预览后点击主按钮，再粘贴到目标平台编辑器。", "copy");
 
     const note = this.contentEl.createDiv({ cls: "noterelay-modal-note" });
@@ -50,7 +50,7 @@ export class AboutModal extends Modal {
     brand.createEl("p", { text: "由超级猛（x-supermeng）发起的 Obsidian 多平台内容排版插件。" });
 
     const description = this.contentEl.createDiv({ cls: "noterelay-about-description" });
-    description.createEl("p", { text: "我习惯在 Obsidian 中完成写作，也希望一次创作能够更轻松地抵达不同平台。NoteRelay 因此诞生：把同一篇 Markdown 笔记分别整理成适合微信公众号、小红书和 X 的内容形式。" });
+    description.createEl("p", { text: "我习惯在 Obsidian 中完成写作，也希望一次创作能够更轻松地抵达不同平台。NoteRelay 因此诞生：把同一篇 Markdown 笔记分别整理成适合微信公众号、头条号、小红书和 X 的内容形式。" });
     description.createEl("p", { text: "它只负责排版、预览、复制与导出，不登录平台、不保存发布凭据，也不会替你自动发送。内容最终如何呈现，始终由创作者自己检查和决定。" });
     description.createEl("p", { text: "项目以 AGPL-3.0-or-later 协议开源。欢迎使用、反馈和参与改进，也欢迎在 GitHub 关注 x-supermeng/noterelay。" });
 
@@ -65,7 +65,7 @@ export class AboutModal extends Modal {
     const badges = this.contentEl.createDiv({ cls: "noterelay-about-badges" });
     badges.createSpan({ text: "超级猛出品" });
     badges.createSpan({ text: "AGPL-3.0-or-later" });
-    badges.createSpan({ text: "公众号 · 小红书 · X" });
+    badges.createSpan({ text: "公众号 · 头条号 · 小红书 · X" });
   }
 
   private createQrCode(

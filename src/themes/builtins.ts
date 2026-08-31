@@ -35,6 +35,20 @@ export const BUILTIN_THEMES: SocialTheme[] = [
   wechatTheme("zen-whitespace", "留白禅意风", "柔和低饱和、留白充足的阅读主题。", "#4a5d52", "#ffffff", "#4a4a44", "#8a8a82", "#b5c8bc"),
   wechatTheme("moyu-ticket", "摸鱼票据风", "带票据感和信息层级的绿色主题。", "#059669", "#ffffff", "#2f3a34", "#64748b", "#86efac"),
   wechatTheme("olive-journal", "橄榄手记", "暖纸张与橙色强调的手记风格。", "#ed7b2f", "#ffffff", "#3d3a34", "#83786a", "#d8cbb4"),
+  {
+    id: "toutiao-native",
+    name: "头条号原生",
+    description: "参考头条号官方编辑器的固定原生排版。",
+    platforms: ["toutiao"],
+    builtIn: true,
+    tokens: {
+      background: "#ffffff", surface: "#f7f8fa", text: "#222222", muted: "#666666",
+      accent: "#406599", border: "#e5e6eb", fontFamily: "-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif",
+      headingFontFamily: "-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif", baseFontSize: 17,
+      lineHeight: 1.75, radius: 0, contentWidth: 677, cardRatio: "3:4", cardPadding: 24
+    },
+    customCss: ""
+  },
   ...NOTE_TO_RED_THEMES,
   {
     id: "x-clean",

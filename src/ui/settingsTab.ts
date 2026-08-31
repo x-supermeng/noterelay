@@ -6,6 +6,7 @@ import type { PlatformId, SocialAccount } from "../types";
 
 const ACCOUNT_FIELD_USAGE: Record<PlatformId, { handle: boolean; avatar: boolean; signature: boolean }> = {
   wechat: { handle: false, avatar: false, signature: true },
+  toutiao: { handle: false, avatar: false, signature: true },
   rednote: { handle: true, avatar: true, signature: true },
   x: { handle: true, avatar: false, signature: true }
 };
@@ -18,6 +19,26 @@ export class NoteRelaySettingTab extends PluginSettingTab {
   display(): void {
     const { containerEl } = this;
     containerEl.empty();
+    new Setting(containerEl).setName("前台平台标签").setHeading();
+    containerEl.createEl("p", { text: "控制 NoteRelay 预览页顶部显示哪些平台标签，至少保留一个平台。" });
+    for (const platform of PLATFORM_IDS) {
+      new Setting(containerEl)
+        .setName(PLATFORM_LABELS[platform])
+        .setDesc(`在预览页显示${PLATFORM_LABELS[platform]}标签`)
+        .addToggle((toggle) => toggle
+          .setValue(this.plugin.settings.enabledPlatforms[platform] !== false)
+          .onChange(async (value) => {
+            const enabledCount = PLATFORM_IDS.filter((id) => this.plugin.settings.enabledPlatforms[id] !== false).length;
+            if (!value && enabledCount <= 1) {
+              new Notice("至少保留一个平台标签");
+              this.display();
+              return;
+            }
+            this.plugin.settings.enabledPlatforms[platform] = value;
+            await this.plugin.saveSettings();
+          }));
+    }
+
     containerEl.createEl("p", { text: "账号仅用于预览署名和复制内容，不保存密码、Cookie 或发布凭据。" });
 
     new Setting(containerEl).setName("自媒体账号").setHeading();
@@ -55,6 +76,7 @@ export class NoteRelaySettingTab extends PluginSettingTab {
     heading.addToggle((toggle) => toggle.setValue(account.enabled).setTooltip("是否在预览页显示").onChange(async (value) => { account.enabled = value; await this.plugin.saveSettings(); this.display(); }));
     heading.addButton((button) => button.setWarning().setButtonText("删除").onClick(async () => {
       this.plugin.settings.accounts = this.plugin.settings.accounts.filter((item) => item.id !== account.id);
+      delete this.plugin.settings.accountPreferences[account.id];
       await this.plugin.saveSettings(); this.display();
     }));
     new Setting(card).setName(isRednote ? "博主名称" : isX ? "X 昵称" : "账号名称").setDesc("用于署名和模板变量")

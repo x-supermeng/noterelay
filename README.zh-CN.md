@@ -3,7 +3,7 @@
 [English README](README.md)
 
 ![Obsidian](https://img.shields.io/badge/Obsidian-Desktop-7C3AED?logo=obsidian&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.1.5-blue)
+![Version](https://img.shields.io/badge/version-0.1.7-blue)
 ![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-green)
 
 NoteRelay（文递）是一款面向内容创作者的 Obsidian 桌面插件。它只负责把当前 Markdown 笔记转换成适合不同平台的预览和剪贴板内容，不登录平台、不保存发布凭据，也不会自动发送文章。
@@ -13,16 +13,17 @@ NoteRelay（文递）是一款面向内容创作者的 Obsidian 桌面插件。�
 | 平台    | 预览与排版                                        | 输出方式                          |
 | ----- | -------------------------------------------- | ----------------------------- |
 | 微信公众号 | 6 套内置主题、Markdown 富文本、账号变量、图片和代码块             | 复制带内联样式的 HTML，同时提供纯文本后备       |
+| 头条号   | 参考官方编辑器的固定原生预览、账号变量与文末签名                    | 复制结构化 HTML，同时提供纯文本后备             |
 | 小红书   | 固定 3:4 高清卡片、自动分页、11 套主题、默认/备忘录模板、背景图、账号头像与署名 | 下载当前页、复制当前 PNG、全部页面导出 ZIP     |
 | X     | 长文富文本预览、标题处理、表格转列表、媒体位置提示与媒体清单               | 复制富文本和纯文本；图片、GIF、视频需在 X 中原生上传 |
 
-三个平台均支持配置多个账号。账号资料只用于预览、署名和 `{{变量名}}` 替换。
+四个平台均支持配置多个账号。账号资料只用于预览、署名和 `{{变量名}}` 替换。
 
 ## 设计边界
 
 - 不提供一键发布、定时发布或自动登录。
 - 不读取或保存平台密码、Cookie、Token。
-- 不调用微信公众号、小红书或 X 的发布接口。
+- 不调用微信公众号、头条号、小红书或 X 的发布接口。
 - 不尝试绕过平台风控。
 - 所有发布动作均由用户在目标平台编辑器中检查并完成。
 
@@ -54,7 +55,7 @@ NoteRelay 当前仅支持桌面版 Obsidian。
 
 1. 在 Obsidian 中打开一篇 Markdown 笔记。
 2. 点击左侧栏的纸飞机图标打开 NoteRelay。
-3. 选择公众号、小红书或 X。
+3. 选择公众号、头条号、小红书或 X。
 4. 选择账号、主题或模板并检查预览。
 5. 复制或导出内容。
 6. 前往目标平台编辑器粘贴，完成发布前检查。
@@ -64,6 +65,14 @@ NoteRelay 当前仅支持桌面版 Obsidian。
 - 点击“一键复制公众号文章”复制富文本。
 - 粘贴后重点检查图片、代码块、长链接和表格。
 - 样式以行内 CSS 输出，降低公众号编辑器过滤样式的影响。
+
+### 头条号
+
+- 顶部只选择账号，不提供主题选择；插件预览固定参考头条号官方编辑器。
+- 标题、引用、列表、任务项、代码块和表格会转换成适合头条号 ProseMirror 编辑器粘贴的富文本。
+- 不依赖容易被平台过滤的外部主题颜色、复杂卡片、渐变或定位布局。
+- 账号签名以普通正文段落追加到文末，避免微信号、二维码或站外导流信息。
+- 点击“一键复制头条号文章”，再粘贴到头条号正文编辑器中并完成最终检查。
 
 ### 小红书
 
@@ -85,6 +94,7 @@ NoteRelay 当前仅支持桌面版 Obsidian。
 每个平台都可以配置多个账号，并只显示实际参与该平台渲染的资料：
 
 - 公众号：账号名称、账号介绍/签名、自定义变量。
+- 头条号：账号名称、账号介绍/签名、自定义变量。
 - 小红书：博主名称、博主 ID、头像、简介/宣传语、自定义变量。
 - X：昵称、用户名/ID、文末签名、自定义变量。
 
@@ -166,11 +176,11 @@ styles.css
 - `manifest.json`
 - `styles.css`
 
-例如发布 `0.1.5`：
+例如发布 `0.1.7`：
 
 ```bash
-git tag 0.1.5
-git push origin 0.1.5
+git tag 0.1.7
+git push origin 0.1.7
 ```
 
 ## 项目结构
@@ -180,6 +190,7 @@ src/
 ├── core/                  # 账号变量、图片、剪贴板和平台公共能力
 ├── platforms/
 │   ├── wechat/           # 公众号解析、主题与兼容输出
+│   ├── toutiao/          # 头条号富文本渲染与兼容输出
 │   ├── rednote/          # 小红书模板、主题、分页与图片导出
 │   └── x/                # X 长文预览、媒体清单与复制
 ├── themes/               # 内置主题注册与查询
@@ -195,6 +206,7 @@ NoteRelay 使用或参考了以下开源项目：
 
 - [gzh-design-skill](https://github.com/isjiamu/gzh-design-skill)：公众号六套主题及部分兼容排版结构的主要来源，许可证为 `AGPL-3.0-or-later`。
 - [Note to RED](https://github.com/Yeban8090/note-to-red)：小红书模板、主题、分页和预览交互的主要来源，许可证为 MIT。
+- [Spider Media](https://github.com/ivanzwb/spider-media)：头条号结构、样式与 ProseMirror 粘贴兼容策略的参考来源，许可证为 MIT。
 - [ximen-notetomp](https://github.com/ximencuisu/ximen-notetomp)：参考其多平台产品组织方式；NoteRelay 未直接复制其源码。
 - [md-to-x-article-skill](https://github.com/shaom/md-to-x-article-skill)：参考其 X 长文“富文本复制 + 原生媒体上传”工作流；NoteRelay 未直接复制其源码。
 

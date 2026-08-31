@@ -6,12 +6,20 @@ export function contentOverflows(content: HTMLElement): boolean {
 
 export function movableContentNodes(content: HTMLElement): HTMLElement[] {
   const children = Array.from(content.children) as HTMLElement[];
-  return children.filter((child, index) => !(index === 0 && /H[12]/.test(child.tagName)));
+  const protectedHeadings = leadingHeadingCount(children);
+  return children.filter((_child, index) => index >= protectedHeadings);
 }
 
 export function firstBodyNode(content: HTMLElement): ChildNode | null {
-  const first = content.firstElementChild;
-  return first && /H[12]/.test(first.tagName) ? first.nextSibling : first;
+  const children = Array.from(content.children) as HTMLElement[];
+  const protectedHeadings = leadingHeadingCount(children);
+  return protectedHeadings ? children[protectedHeadings - 1]?.nextSibling ?? null : content.firstChild;
+}
+
+function leadingHeadingCount(children: HTMLElement[]): number {
+  const first = children[0];
+  if (!first || !/H[12]/.test(first.tagName)) return 0;
+  return first.tagName === "H1" && children[1]?.tagName === "H2" ? 2 : 1;
 }
 
 export function compactTableToFit(content: HTMLElement, table: HTMLTableElement): boolean {

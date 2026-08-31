@@ -15,6 +15,13 @@ test("rednote pagination follows standard ATX headings and ignores fenced code",
   const rulePages = splitByHeading("## 标题\n第一屏\n\n---\n\n第二屏", 2);
   assert.equal(rulePages.length, 2);
   assert.match(rulePages[1], /^## 标题/);
+  const titleFollowedBySection = splitByHeading("# 文章标题\n\n## 第一部分\n正文", 2);
+  assert.equal(titleFollowedBySection.length, 1);
+  assert.match(titleFollowedBySection[0], /^# 文章标题\n\n## 第一部分/);
+  const titleWithIntro = splitByHeading("# 文章标题\n\n这是一段导语。\n\n## 第一部分\n正文", 2);
+  assert.equal(titleWithIntro.length, 2);
+  assert.match(titleWithIntro[0], /这是一段导语/);
+  assert.match(titleWithIntro[1], /^## 第一部分/);
   const longText = Array.from({ length: 30 }, (_, index) => `这是第 ${index + 1} 段用于验证自动续页的较长正文内容，不能被页脚遮挡。`).join("\n\n");
   const capacityPages = paginateByCapacity([`## 自动分页\n\n${longText}`], 16, .75, "default");
   assert.ok(capacityPages.length > 1);
@@ -87,6 +94,7 @@ test("rednote page exposes the requested controls and uses fixed 3:4 HD output",
   assert.match(defaults, /rednoteImageRadii: \{\}/);
   assert.match(styles, /is-template-default \.red-preview-footer \{ bottom: 14px/);
   assert.match(styles, /th,\.noterelay-card-content td.*vertical-align: middle/);
+  assert.match(styles, /\.noterelay-card-content h1 \+ h2 \{ margin-top: \.65em; \}/);
   assert.match(styles, /\.noterelay-rednote-card\.is-measuring/);
   assert.match(adapter, /applyContentSafeHeight/);
   assert.match(adapter, /footerSafeHeight/);
@@ -112,6 +120,8 @@ test("rednote DOM pagination preserves semantic elements while splitting oversiz
   assert.match(source, /is-forced-row/);
   assert.match(source, /splitListToFit/);
   assert.match(source, /canSplitByText/);
+  assert.match(source, /leadingHeadingCount/);
+  assert.match(source, /first\.tagName === "H1" && children\[1\]\?\.tagName === "H2" \? 2 : 1/);
   assert.doesNotMatch(source, /canSplitByText[\\s\\S]*TABLE/);
   const styles = await import("node:fs/promises").then(({ readFile }) => readFile("styles.css", "utf8"));
   assert.match(styles, /\.noterelay-card-content table.*table-layout: fixed/);

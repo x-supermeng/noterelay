@@ -33,8 +33,24 @@ export default class NoteRelayPlugin extends Plugin {
   async loadSettings(): Promise<void> {
     const stored = (await this.loadData()) as Partial<PluginSettings> | null;
     this.settings = { ...structuredClone(DEFAULT_SETTINGS), ...(stored ?? {}) };
+    this.settings.enabledPlatforms = {
+      ...DEFAULT_SETTINGS.enabledPlatforms,
+      ...(stored?.enabledPlatforms ?? {})
+    };
+    if (!Object.values(this.settings.enabledPlatforms).some(Boolean)) {
+      this.settings.enabledPlatforms.wechat = true;
+      await this.saveSettings();
+    }
+    if (!this.settings.accountPreferences || typeof this.settings.accountPreferences !== "object") {
+      this.settings.accountPreferences = {};
+      await this.saveSettings();
+    }
     if (this.settings.activeThemeIds.wechat === "clean-editorial") {
       this.settings.activeThemeIds.wechat = "moyu-green";
+      await this.saveSettings();
+    }
+    if (this.settings.activeThemeIds.toutiao !== "toutiao-native") {
+      this.settings.activeThemeIds.toutiao = "toutiao-native";
       await this.saveSettings();
     }
     if (["warm-card", "rednote-clean", "mint-note", "graphite-card", "lemon-pop", "lavender-soft"].includes(this.settings.activeThemeIds.rednote ?? "")) {

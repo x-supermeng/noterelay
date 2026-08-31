@@ -54,6 +54,20 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+## Spider Media
+
+NoteRelay's Toutiao renderer adapts the structural formatting, visual styles,
+task-list handling, and ProseMirror paste-compatibility approach from:
+
+- Project: Spider Media
+- Repository: https://github.com/ivanzwb/spider-media
+- Copyright (c) 2026 Spider Media contributors
+- License: MIT License
+- NoteRelay modifications: August 2026
+
+The MIT license grant and disclaimer printed in the Note to RED section above
+also apply to Spider Media, with the Spider Media copyright notice stated here.
+
 ## Reference-only projects
 
 The following repositories informed product research or workflow design.
