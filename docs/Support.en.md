@@ -9,5 +9,3 @@
 | Date | Method | Amount | Name | Message |
 | ---- | ------ | ------:| ---- | ------- |
 | 2026-09-02 17:12 | 微信 | 60 | X*s | --- |
-
-No sponsorship records have been added yet. This list will be updated as support is received.
