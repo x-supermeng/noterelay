@@ -2,6 +2,26 @@
 
 All notable changes to NoteRelay are documented in this file.
 
+## [0.1.9] - 2026-12-07
+
+### Added
+
+- Added reusable Xiaohongshu themes with a live editor for fonts, text and background colors, image borders, and corner radii. The editor flags low-contrast color combinations.
+- Added per-account font color overrides and date controls for the default Xiaohongshu template. The date can show today, use a selected date, or be hidden.
+
+### Changed
+
+- Updated all eleven built-in Xiaohongshu themes to apply typography, readable palettes, and image styling together. Background images now blend with the theme background at an adjustable opacity.
+- Reorganized the Xiaohongshu editor around account and template settings, theme selection, collapsible individual adjustments, and visible copy and export actions.
+- Removed the automatic follow prompt from the card footer.
+- Updated both READMEs with one screenshot for each platform tab and refreshed the Xiaohongshu workflow.
+
+### Fixed
+
+- Fixed local avatar and background image selection when Obsidian opens settings in a separate window.
+
+[0.1.9]: https://github.com/x-supermeng/noterelay/compare/0.1.8...0.1.9
+
 ## [0.1.8] - 2026-08-31
 
 ### Added

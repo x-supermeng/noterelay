@@ -1,10 +1,13 @@
 import { BUILTIN_THEMES } from "./builtins";
 import type { PlatformId, PluginSettings, SocialTheme } from "../types";
 import { customWechatThemeToSocialTheme, validCustomWechatThemes } from "../platforms/wechat/customTheme";
+import { customRednoteThemeToSocialTheme, customRednoteThemes } from "../platforms/rednote/theme";
 
 export function listThemes(settings: PluginSettings, platform: PlatformId): SocialTheme[] {
   const builtIn = BUILTIN_THEMES.filter((theme) => theme.platforms.includes(platform));
-  return platform === "wechat" ? [...builtIn, ...validCustomWechatThemes(settings.customWechatThemes).map(customWechatThemeToSocialTheme)] : builtIn;
+  if (platform === "wechat") return [...builtIn, ...validCustomWechatThemes(settings.customWechatThemes).map(customWechatThemeToSocialTheme)];
+  if (platform === "rednote") return [...builtIn, ...customRednoteThemes(settings).map(customRednoteThemeToSocialTheme)];
+  return builtIn;
 }
 
 export function resolveTheme(settings: PluginSettings, platform: PlatformId): SocialTheme {

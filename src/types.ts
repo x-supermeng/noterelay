@@ -30,6 +30,22 @@ export interface ThemeTokens {
   code?: string;
   quoteBackground?: string;
   glow?: string;
+  rednoteImage?: RednoteImageStyle;
+}
+
+export interface RednoteImageStyle {
+  borderColor: string;
+  borderWidth: number;
+  radius: number;
+}
+
+export interface CustomRednoteTheme {
+  id: string;
+  name: string;
+  fontFamily: string;
+  fontSize: number;
+  colors: { background: string; surface: string; title: string; text: string; muted: string; accent: string };
+  image: RednoteImageStyle;
 }
 
 export interface SocialTheme {
@@ -94,10 +110,13 @@ export interface CustomWechatTheme {
 export interface AccountPreferences {
   themeId?: string;
   rednoteTemplateId?: RednoteTemplateId;
+  rednoteDate?: RednoteDateSettings;
   rednoteFontFamily?: string;
   rednoteFontSize?: number;
+  rednoteFontColor?: string;
   rednoteBackgroundImage?: string;
   rednoteBackgroundScale?: number;
+  rednoteBackgroundOpacity?: number;
   rednoteBackgroundPosition?: { x: number; y: number };
 }
 
@@ -108,13 +127,18 @@ export interface PluginSettings {
   activeThemeIds: Partial<Record<PlatformId, string>>;
   accountPreferences: Record<string, AccountPreferences>;
   customWechatThemes: unknown[];
+  customRednoteThemes: unknown[];
+  rednoteAppearanceExpanded: boolean;
   rednoteSplitHeading: 1 | 2;
   rednoteCopyScale: number;
   rednoteTemplateId: RednoteTemplateId;
+  rednoteDate: RednoteDateSettings;
   rednoteFontFamily: string;
   rednoteFontSize: number;
+  rednoteFontColor: string;
   rednoteBackgroundImage: string;
   rednoteBackgroundScale: number;
+  rednoteBackgroundOpacity: number;
   rednoteBackgroundPosition: { x: number; y: number };
   rednoteImageWidths: Record<string, Record<string, number>>;
   rednoteImageRadii: Record<string, Record<string, number>>;
@@ -122,6 +146,11 @@ export interface PluginSettings {
 }
 
 export type RednoteTemplateId = "default" | "notes";
+
+export interface RednoteDateSettings {
+  mode: "today" | "hidden" | "custom";
+  customDate: string;
+}
 
 export interface ParsedNote {
   title: string;
@@ -139,7 +168,7 @@ export interface RenderContext {
   notePath?: string;
   rednoteFocusImageKey?: string;
   onRednoteImageWidthChange?: (imageKey: string, width?: number) => Promise<void>;
-  onRednoteImageRadiusChange?: (imageKey: string, radius: number) => Promise<void>;
+  onRednoteImageRadiusChange?: (imageKey: string, radius?: number) => Promise<void>;
   resolveImageSrc?: (src: string) => string;
   resolveImageDataUrl?: (src: string) => Promise<string | undefined>;
 }

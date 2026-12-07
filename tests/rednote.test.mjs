@@ -3,6 +3,64 @@ import { pathToFileURL } from "node:url";
 import test from "node:test";
 import * as esbuild from "esbuild";
 
+test("rednote themes provide readable text and an independently reusable visual preset", async () => {
+  const bundle = await esbuild.build({
+    stdin: {
+      contents: 'export * from "./src/platforms/rednote/theme"; export * from "./src/themes/themeService"; export { DEFAULT_SETTINGS } from "./src/defaults";',
+      resolveDir: process.cwd()
+    },
+    bundle: true, format: "esm", write: false
+  });
+  const { contrastRatio, DEFAULT_SETTINGS, draftRednoteTheme, listThemes, migrateRednoteTypography, parseCustomRednoteTheme, rednoteLowContrastColors, resolveTheme } =
+    await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`);
+  const settings = structuredClone(DEFAULT_SETTINGS);
+  const themes = listThemes(settings, "rednote");
+  assert.equal(themes.length, 11);
+  const backgroundUnderImage = (background, imageChannel) => {
+    const opacity = settings.rednoteBackgroundOpacity;
+    return "#" + [1, 3, 5].map((index) => {
+      const channel = parseInt(background.slice(index, index + 2), 16);
+      return Math.round(channel * (1 - opacity) + imageChannel * opacity).toString(16).padStart(2, "0");
+    }).join("");
+  };
+  for (const { name, tokens } of themes) {
+    const surfaces = [
+      tokens.background, tokens.surface, tokens.code, tokens.quoteBackground,
+      backgroundUnderImage(tokens.background, 0), backgroundUnderImage(tokens.background, 255)
+    ];
+    for (const background of surfaces.filter(Boolean)) {
+      for (const color of [tokens.text, tokens.title, tokens.muted, tokens.accent]) {
+        assert.ok(contrastRatio(color, background) >= 4.5, `${name} ${color} on ${background}`);
+      }
+    }
+  }
+  assert.ok(new Set(themes.map(({ tokens }) => tokens.fontFamily)).size > 1);
+  assert.ok(new Set(themes.map(({ tokens }) => tokens.baseFontSize)).size > 1);
+  assert.ok(themes.some(({ tokens }) => tokens.rednoteImage.borderWidth > 0));
+
+  const base = themes.find(({ id }) => id === "minimal");
+  const draft = draftRednoteTheme(base);
+  draft.name = "自定义主题";
+  draft.fontSize = 21;
+  draft.image = { borderColor: "#556677", borderWidth: 3, radius: 12 };
+  settings.customRednoteThemes = [draft, { ...draft, fontSize: 70 }];
+  settings.activeThemeIds.rednote = draft.id;
+  assert.equal(listThemes(settings, "rednote").length, 12);
+  assert.equal(resolveTheme(settings, "rednote").tokens.baseFontSize, 21);
+  assert.deepEqual(resolveTheme(settings, "rednote").tokens.rednoteImage, draft.image);
+  assert.equal(parseCustomRednoteTheme({ ...draft, image: { ...draft.image, radius: -1 } }), undefined);
+  assert.deepEqual(rednoteLowContrastColors({ ...draft.colors, text: draft.colors.background }), ["正文"]);
+
+  settings.rednoteFontFamily = themes[0].tokens.fontFamily;
+  settings.rednoteFontSize = 16;
+  settings.accountPreferences = { first: { rednoteFontFamily: base.tokens.fontFamily, rednoteFontSize: 20 } };
+  migrateRednoteTypography(settings);
+  assert.equal(settings.rednoteFontFamily, "");
+  assert.equal(settings.rednoteFontSize, 0);
+  assert.equal(settings.accountPreferences.first.rednoteFontFamily, base.tokens.fontFamily);
+  assert.equal(settings.accountPreferences.first.rednoteFontSize, 20);
+});
+
 test("rednote pagination follows standard ATX headings and ignores fenced code", async () => {
   const bundlePath = ".tmp/noterelay-rednote-pagination.mjs";
   await esbuild.build({ entryPoints: ["src/platforms/rednote/paginate.ts"], outfile: bundlePath, bundle: true, platform: "node", format: "esm", logLevel: "silent" });
@@ -139,7 +197,9 @@ test("settings expose only account fields used by each platform and preview redn
   assert.match(source, /rednote: \{ handle: true, avatar: true, signature: true \}/);
   assert.match(source, /x: \{ handle: true, avatar: false, signature: true \}/);
   assert.match(source, /公众号自定义主题/);
-  assert.match(source, /chooseAvatar/);
+  assert.match(source, /setting\.controlEl\.createEl\("input",\s*\{\s*type: "file"/);
+  assert.match(source, /setButtonText\("选择图片"\)\.onClick\(\(\) => fileInput\.click\(\)\)/);
+  assert.match(source, /fileInput\.addEventListener\("change"/);
   const avatar = await import("node:fs/promises").then(({ readFile }) => readFile("src/core/avatar.ts", "utf8"));
   assert.match(avatar, /AVATAR_MAX_FILE_BYTES = 8 \* 1024 \* 1024/);
   assert.match(source, /normalizeAvatar/);

@@ -5,12 +5,20 @@ export const REDNOTE_TEMPLATES: Array<{ id: RednoteTemplateId; name: string }> =
   { id: "notes", name: "备忘录" }
 ];
 
+export const REDNOTE_FONT_FAMILIES = {
+  optima: "Optima-Regular,Optima,PingFangSC-light,PingFangTC-light,'PingFang SC',serif",
+  song: "SimSun,'Songti SC',serif",
+  hei: "SimHei,'PingFang SC',sans-serif",
+  kai: "KaiTi,'Kaiti SC',serif",
+  yahei: "'Microsoft YaHei','微软雅黑',sans-serif"
+} as const;
+
 export const REDNOTE_FONTS = [
-  { name: "默认字体", value: "Optima-Regular,Optima,PingFangSC-light,PingFangTC-light,'PingFang SC',serif" },
-  { name: "宋体", value: "SimSun,'Songti SC',serif" },
-  { name: "黑体", value: "SimHei,'PingFang SC',sans-serif" },
-  { name: "楷体", value: "KaiTi,'Kaiti SC',serif" },
-  { name: "微软雅黑", value: "'Microsoft YaHei','微软雅黑',sans-serif" }
+  { name: "Optima", value: REDNOTE_FONT_FAMILIES.optima },
+  { name: "宋体", value: REDNOTE_FONT_FAMILIES.song },
+  { name: "黑体", value: REDNOTE_FONT_FAMILIES.hei },
+  { name: "楷体", value: REDNOTE_FONT_FAMILIES.kai },
+  { name: "微软雅黑", value: REDNOTE_FONT_FAMILIES.yahei }
 ];
 
 export const REDNOTE_BACKGROUNDS = [

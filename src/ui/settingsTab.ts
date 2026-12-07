@@ -1,4 +1,4 @@
-import { App, Notice, PluginSettingTab, Setting } from "obsidian";
+import { App, Notice, PluginSettingTab, Setting, TextComponent } from "obsidian";
 import type NoteRelayPlugin from "../main";
 import { AVATAR_ALLOWED_TYPES, AVATAR_MAX_FILE_BYTES, AVATAR_OUTPUT_SIZE, normalizeAvatar } from "../core/avatar";
 import { PLATFORM_IDS, PLATFORM_LABELS } from "../core/platforms";
@@ -122,13 +122,36 @@ export class NoteRelaySettingTab extends PluginSettingTab {
     preview.addEventListener("load", () => preview.removeClass("is-invalid"));
     preview.addEventListener("error", () => preview.addClass("is-invalid"));
     this.updateAvatarPreview(preview, account.avatarUrl);
-    setting
-      .addText((text) => text.setPlaceholder("https://…").setValue(account.avatarUrl).onChange(async (value) => {
+    const fileInput = setting.controlEl.createEl("input", {
+      type: "file",
+      attr: { accept: ".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif", hidden: "" }
+    });
+    const urlInput = new TextComponent(setting.controlEl)
+      .setPlaceholder("https://…")
+      .setValue(account.avatarUrl)
+      .onChange(async (value) => {
         account.avatarUrl = value;
         this.updateAvatarPreview(preview, value);
         await this.plugin.saveSettings();
-      }))
-      .addButton((button) => button.setButtonText("选择图片").onClick(() => this.chooseAvatar(account)));
+      });
+    setting.addButton((button) => {
+      button.setButtonText("选择图片").onClick(() => fileInput.click());
+      fileInput.addEventListener("change", () => {
+        const file = fileInput.files?.[0];
+        fileInput.value = "";
+        if (!file) return;
+        button.setDisabled(true);
+        urlInput.setDisabled(true);
+        void this.saveAvatar(account, file).then((url) => {
+          if (!url) return;
+          urlInput.setValue(url);
+          this.updateAvatarPreview(preview, url);
+        }).finally(() => {
+          button.setDisabled(false);
+          urlInput.setDisabled(false);
+        });
+      });
+    });
   }
 
   private updateAvatarPreview(preview: HTMLImageElement, source: string): void {
@@ -139,33 +162,26 @@ export class NoteRelaySettingTab extends PluginSettingTab {
     else preview.removeAttribute("src");
   }
 
-  private chooseAvatar(account: SocialAccount): void {
-    const input = createEl("input");
-    input.type = "file";
-    input.accept = ".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif";
-    input.addEventListener("change", () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      if (!AVATAR_ALLOWED_TYPES.has(file.type)) {
-        new Notice("头像格式不支持，请选择 JPG、PNG、WebP 或 GIF 图片");
-        return;
-      }
-      if (file.size > AVATAR_MAX_FILE_BYTES) {
-        new Notice("头像文件不能超过 8 MB，请先压缩后再上传");
-        return;
-      }
-      new Notice("正在处理头像…");
-      void normalizeAvatar(file).then(async (dataUrl) => {
-        account.avatarUrl = dataUrl;
-        await this.plugin.saveSettings();
-        this.display();
-        new Notice(`头像已压缩为 ${AVATAR_OUTPUT_SIZE}×${AVATAR_OUTPUT_SIZE}`);
-      }).catch((error) => {
-        console.error("NoteRelay avatar processing failed", error);
-        new Notice(error instanceof Error ? error.message : "头像处理失败，请更换图片后重试");
-      });
-    });
-    input.click();
+  private async saveAvatar(account: SocialAccount, file: File): Promise<string | undefined> {
+    if (!AVATAR_ALLOWED_TYPES.has(file.type)) {
+      new Notice("头像格式不支持，请选择 JPG、PNG、WebP 或 GIF 图片");
+      return;
+    }
+    if (file.size > AVATAR_MAX_FILE_BYTES) {
+      new Notice("头像文件不能超过 8 MB，请先压缩后再上传");
+      return;
+    }
+    new Notice("正在处理头像…");
+    try {
+      const url = await normalizeAvatar(file);
+      account.avatarUrl = url;
+      await this.plugin.saveSettings();
+      new Notice(`头像已压缩为 ${AVATAR_OUTPUT_SIZE}×${AVATAR_OUTPUT_SIZE}`);
+      return url;
+    } catch (error) {
+      console.error("NoteRelay avatar processing failed", error);
+      new Notice(error instanceof Error ? error.message : "头像处理失败，请更换图片后重试");
+    }
   }
 }
 

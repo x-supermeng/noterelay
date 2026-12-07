@@ -5,6 +5,7 @@ import { setSanitizedHtml } from "../core/dom";
 import { parseNote } from "../core/markdown";
 import { arrayBufferToBase64, imageMimeType } from "../core/imageData";
 import { ACCOUNT_LABELS, PLATFORM_IDS, PLATFORM_LABELS } from "../core/platforms";
+import { DEFAULT_SETTINGS } from "../defaults";
 import { RednoteAdapter } from "../platforms/rednote/adapter";
 import { REDNOTE_FONTS, REDNOTE_TEMPLATES } from "../platforms/rednote/presets";
 import type { PlatformAdapter } from "../platforms/platform";
@@ -12,7 +13,8 @@ import { ToutiaoAdapter } from "../platforms/toutiao/adapter";
 import { WechatAdapter } from "../platforms/wechat/adapter";
 import { XAdapter } from "../platforms/x/adapter";
 import { listThemes, resolveTheme } from "../themes/themeService";
-import type { PlatformId, RenderContext, SocialAccount } from "../types";
+import type { AccountPreferences, PlatformId, RednoteDateSettings, RenderContext, SocialAccount } from "../types";
+import { CustomRednoteThemesModal } from "./customRednoteThemesModal";
 import { AboutModal, TutorialModal } from "./infoModals";
 import { openPluginSettings } from "./openSettings";
 import { RednoteBackgroundModal } from "./rednoteBackgroundModal";
@@ -30,7 +32,7 @@ const ADAPTERS: Record<PlatformId, PlatformAdapter> = {
 const COPY_LABELS: Record<PlatformId, string> = {
   wechat: "一键复制公众号文章",
   toutiao: "一键复制头条号文章",
-  rednote: "复制当前图片",
+  rednote: "复制当前页",
   x: "复制 X 长文格式"
 };
 
@@ -67,7 +69,7 @@ export class NoteRelayView extends ItemView {
     container.empty();
     container.addClass("noterelay-view");
 
-    const shell = container.createDiv({ cls: "noterelay-shell" });
+    const shell = container.createDiv({ cls: `noterelay-shell${platform === "rednote" ? " is-rednote" : ""}` });
     this.renderPlatformTabs(shell, platform, enabledPlatforms);
 
     const accounts = this.plugin.settings.accounts.filter((account) => account.platform === platform && account.enabled);
@@ -89,16 +91,21 @@ export class NoteRelayView extends ItemView {
     const stage = previewPanel.createDiv({ cls: "noterelay-stage" });
 
     const copyArea = shell.createDiv({ cls: platform === "rednote" ? "noterelay-rednote-actions" : "noterelay-copy-area" });
+    const rednoteCopyButton = platform === "rednote"
+      ? copyArea.createEl("button", { text: COPY_LABELS.rednote, cls: "noterelay-rednote-action", attr: { type: "button" } })
+      : undefined;
     const copyButton = copyArea.createEl("button", {
       text: platform === "rednote" ? "下载当前页" : COPY_LABELS[platform],
-      cls: platform === "rednote" ? "noterelay-rednote-action" : "noterelay-copy-button mod-cta",
+      cls: platform === "rednote" ? "noterelay-rednote-action mod-cta" : "noterelay-copy-button mod-cta",
       attr: { type: "button" }
     });
-    const exportAllButton = platform === "rednote" ? copyArea.createEl("button", { text: "导出全部页", cls: "noterelay-rednote-action mod-cta", attr: { type: "button" } }) : undefined;
+    const exportAllButton = platform === "rednote" ? copyArea.createEl("button", { text: "导出全部页", cls: "noterelay-rednote-action", attr: { type: "button" } }) : undefined;
     copyButton.disabled = true;
+    if (rednoteCopyButton) rednoteCopyButton.disabled = true;
     if (exportAllButton) exportAllButton.disabled = true;
     if (platform === "rednote") {
       copyButton.addEventListener("click", () => void this.runRednoteExport(copyButton, "current"));
+      rednoteCopyButton?.addEventListener("click", () => void this.copyCurrent(rednoteCopyButton));
       exportAllButton?.addEventListener("click", () => void this.runRednoteExport(exportAllButton, "all"));
     } else copyButton.addEventListener("click", () => void this.copyCurrent(copyButton));
 
@@ -131,7 +138,7 @@ export class NoteRelayView extends ItemView {
         },
         onRednoteImageRadiusChange: async (imageKey, radius) => {
           const noteOverrides = this.plugin.settings.rednoteImageRadii[activeFile.path] ?? {};
-          if (radius <= 0) delete noteOverrides[imageKey];
+          if (radius === undefined) delete noteOverrides[imageKey];
           else noteOverrides[imageKey] = radius;
           if (Object.keys(noteOverrides).length) this.plugin.settings.rednoteImageRadii[activeFile.path] = noteOverrides;
           else delete this.plugin.settings.rednoteImageRadii[activeFile.path];
@@ -166,8 +173,8 @@ export class NoteRelayView extends ItemView {
       this.context = context;
       this.previewRoot = root;
       copyButton.disabled = false;
+      if (rednoteCopyButton) rednoteCopyButton.disabled = false;
       if (exportAllButton) exportAllButton.disabled = false;
-      root.querySelectorAll<HTMLButtonElement>("[data-rednote-copy]").forEach((button) => button.addEventListener("click", () => void this.copyCurrent(button)));
     }).catch((error) => {
       stage.empty();
       stage.createDiv({ cls: "noterelay-empty", text: "读取笔记失败，请打开开发者工具查看详情。" });
@@ -244,52 +251,101 @@ export class NoteRelayView extends ItemView {
 
   private renderRednoteControls(container: HTMLElement, accounts: SocialAccount[], account: SocialAccount | undefined, settings: RenderContext["settings"]): void {
     container.addClass("is-rednote");
-    const selectControl = (label: string, ariaLabel: string, options: Array<{ value: string; text: string }>, value: string, onChange: (value: string) => Promise<void>) => {
-      const group = container.createDiv({ cls: "noterelay-rednote-control" });
-      group.createEl("label", { text: label });
+    const theme = resolveTheme(settings, "rednote");
+    const selectControl = (row: HTMLElement, label: string, ariaLabel: string, options: Array<{ value: string; text: string }>, value: string, onChange: (value: string) => Promise<void>) => {
+      const group = row.createEl("label", { cls: "noterelay-rednote-control" });
+      group.createSpan({ text: label });
       const select = group.createEl("select", { attr: { "aria-label": ariaLabel } });
       options.forEach((option) => select.createEl("option", option));
       select.value = value;
       select.addEventListener("change", () => void onChange(select.value));
     };
-    const selectedAccountId = account?.id ?? "";
-    selectControl("账号", "小红书账号", accounts.length ? accounts.map((account) => ({ value: account.id, text: account.name })) : [{ value: "", text: "尚未配置账号" }], selectedAccountId, async (value) => {
-      this.plugin.settings.activeAccountIds.rednote = value;
-      await this.plugin.saveSettings(); this.render();
-    });
-    selectControl("模板", "小红书图文模板", REDNOTE_TEMPLATES.map((item) => ({ value: item.id, text: item.name })), settings.rednoteTemplateId, async (value) => {
-      this.plugin.settings.rednoteTemplateId = value as typeof this.plugin.settings.rednoteTemplateId;
-      rememberAccountPreferences(this.plugin.settings, account, { rednoteTemplateId: this.plugin.settings.rednoteTemplateId });
-      await this.plugin.saveSettings(); this.render();
-    });
-    selectControl("主题", "小红书主题", listThemes(settings, "rednote").map((item) => ({ value: item.id, text: item.name })), resolveTheme(settings, "rednote").id, async (value) => {
-      this.plugin.settings.activeThemeIds.rednote = value;
-      rememberAccountPreferences(this.plugin.settings, account, { themeId: value });
-      await this.plugin.saveSettings(); this.render();
-    });
-    selectControl("字体", "小红书字体", REDNOTE_FONTS.map((item) => ({ value: item.value, text: item.name })), settings.rednoteFontFamily, async (value) => {
-      this.plugin.settings.rednoteFontFamily = value;
-      rememberAccountPreferences(this.plugin.settings, account, { rednoteFontFamily: value });
-      await this.plugin.saveSettings(); this.render();
-    });
-    const fontGroup = container.createDiv({ cls: "noterelay-rednote-control is-font-size" });
-    fontGroup.createEl("label", { text: "字号" });
-    const decrease = fontGroup.createEl("button", { text: "−", attr: { type: "button", "aria-label": "减小字号" } });
-    const fontValue = fontGroup.createSpan({ text: String(settings.rednoteFontSize) });
-    const increase = fontGroup.createEl("button", { text: "+", attr: { type: "button", "aria-label": "增大字号" } });
-    const changeFontSize = async (delta: number) => {
-      this.plugin.settings.rednoteFontSize = Math.max(14, Math.min(42, settings.rednoteFontSize + delta));
-      rememberAccountPreferences(this.plugin.settings, account, { rednoteFontSize: this.plugin.settings.rednoteFontSize });
-      await this.plugin.saveSettings(); this.render();
+    const saveAppearance = async (patch: Omit<AccountPreferences, "themeId">) => {
+      if (account) rememberAccountPreferences(this.plugin.settings, account, patch);
+      else Object.assign(this.plugin.settings, patch);
+      await this.plugin.saveSettings();
     };
-    decrease.addEventListener("click", () => void changeFontSize(-1));
-    increase.addEventListener("click", () => void changeFontSize(1));
-    fontValue.setAttr("aria-label", "当前字号");
-    const backgroundGroup = container.createDiv({ cls: "noterelay-rednote-control is-background-button" });
-    const backgroundButton = backgroundGroup.createEl("button", { text: "背景", attr: { type: "button", "aria-label": "设置小红书背景图片" } });
-    setIcon(backgroundButton, "image");
-    backgroundButton.createSpan({ text: "背景" });
-    backgroundButton.addEventListener("click", () => new RednoteBackgroundModal(this.app, this.plugin, account, () => this.render()).open());
+
+    const layout = container.createDiv({ cls: "noterelay-rednote-controls-row", attr: { role: "group", "aria-label": "账号与版式" } });
+    const accountOptions = accounts.length
+      ? accounts.map(({ id, name }) => ({ value: id, text: name }))
+      : [{ value: "", text: "尚未配置账号" }];
+    selectControl(layout, "账号", "小红书账号", accountOptions, account?.id ?? "", async (value) => {
+      this.plugin.settings.activeAccountIds.rednote = value;
+      await this.plugin.saveSettings();
+    });
+    selectControl(layout, "模板", "小红书图文模板", REDNOTE_TEMPLATES.map(({ id, name }) => ({ value: id, text: name })), settings.rednoteTemplateId,
+      (value) => saveAppearance({ rednoteTemplateId: value as typeof settings.rednoteTemplateId }));
+    if (settings.rednoteTemplateId === "default") {
+      const date = settings.rednoteDate;
+      selectControl(layout, "日期", "小红书卡片日期", [
+        { value: "today", text: "显示今天" },
+        { value: "hidden", text: "隐藏日期" },
+        { value: "custom", text: "自定义日期" }
+      ], date.mode, (mode) => saveAppearance({ rednoteDate: { ...date, mode: mode as RednoteDateSettings["mode"] } }));
+      if (date.mode === "custom") {
+        const dateGroup = layout.createEl("label", { cls: "noterelay-rednote-control is-custom-date" });
+        dateGroup.createSpan({ text: "自定义日期" });
+        const dateInput = dateGroup.createEl("input", { attr: { type: "date" } });
+        dateInput.value = date.customDate;
+        dateInput.addEventListener("change", () => void saveAppearance({ rednoteDate: { ...date, customDate: dateInput.value } }));
+      }
+    }
+
+    const appearance = container.createDiv({ cls: "noterelay-rednote-controls-row is-theme", attr: { role: "group", "aria-label": "主题外观" } });
+    selectControl(appearance, "主题", "小红书主题", listThemes(settings, "rednote").map(({ id, name }) => ({ value: id, text: name })), theme.id, async (value) => {
+      if (account) rememberAccountPreferences(this.plugin.settings, account, { themeId: value });
+      else this.plugin.settings.activeThemeIds.rednote = value;
+      await this.plugin.saveSettings();
+    });
+    const manageThemes = appearance.createEl("button", { text: "管理主题", attr: { type: "button" } });
+    manageThemes.addEventListener("click", () => new CustomRednoteThemesModal(this.app, this.plugin, theme, account).open());
+
+    const overrides = container.createEl("details", { cls: "noterelay-rednote-overrides" });
+    overrides.open = this.plugin.settings.rednoteAppearanceExpanded;
+    overrides.addEventListener("toggle", () => {
+      if (!overrides.isConnected || this.plugin.settings.rednoteAppearanceExpanded === overrides.open) return;
+      this.plugin.settings.rednoteAppearanceExpanded = overrides.open;
+      void this.plugin.saveSettings(false);
+    });
+    const summary = overrides.createEl("summary", { text: "单项调整" });
+    const overrideCount = [settings.rednoteFontFamily, settings.rednoteFontSize, settings.rednoteFontColor, settings.rednoteBackgroundImage].filter(Boolean).length;
+    if (overrideCount) summary.createSpan({ cls: "noterelay-rednote-override-count", text: `${overrideCount} 项已覆盖` });
+    const fields = overrides.createDiv({ cls: "noterelay-rednote-controls-row" });
+    const fonts = REDNOTE_FONTS.map(({ value, name }) => ({ value, text: name }));
+    const themeFontName = fonts.find(({ value }) => value === theme.tokens.fontFamily)?.text;
+    selectControl(fields, "字体", "小红书字体", [
+      { value: "", text: themeFontName ? `跟随主题（${themeFontName}）` : "跟随主题" },
+      ...fonts
+    ], settings.rednoteFontFamily, (value) => saveAppearance({ rednoteFontFamily: value }));
+    const sizes = Array.from({ length: 29 }, (_, index) => `${index + 14}`);
+    selectControl(fields, "字号", "小红书字号", [
+      { value: "0", text: `跟随主题（${theme.tokens.baseFontSize} px）` },
+      ...sizes.map((value) => ({ value, text: `${value} px` }))
+    ], String(settings.rednoteFontSize), (value) => saveAppearance({ rednoteFontSize: Number(value) }));
+
+    const colorGroup = fields.createDiv({ cls: "noterelay-rednote-control is-font-color" });
+    colorGroup.createSpan({ text: "字体颜色" });
+    const color = colorGroup.createEl("input", { attr: { type: "color", "aria-label": "小红书字体颜色" } });
+    color.value = settings.rednoteFontColor || theme.tokens.text;
+    const resetColor = colorGroup.createEl("button", {
+      text: "跟随主题", attr: { type: "button", title: "恢复主题字体颜色" }
+    });
+    resetColor.disabled = !settings.rednoteFontColor;
+    color.addEventListener("change", () => void saveAppearance({ rednoteFontColor: color.value }));
+    resetColor.addEventListener("click", () => void saveAppearance({ rednoteFontColor: "" }));
+
+    const backgroundButton = fields.createEl("button", {
+      text: settings.rednoteBackgroundImage ? "更换背景图" : "设置背景图",
+      attr: { type: "button", "aria-label": "设置小红书背景图片" }
+    });
+    backgroundButton.addEventListener("click", () => new RednoteBackgroundModal(this.app, this.plugin, account).open());
+    if (overrideCount) fields.createEl("button", { text: "全部跟随主题", attr: { type: "button" } }).addEventListener("click", () => void saveAppearance({
+      rednoteFontFamily: "", rednoteFontSize: 0, rednoteFontColor: "", rednoteBackgroundImage: "",
+      rednoteBackgroundOpacity: DEFAULT_SETTINGS.rednoteBackgroundOpacity,
+      rednoteBackgroundScale: DEFAULT_SETTINGS.rednoteBackgroundScale,
+      rednoteBackgroundPosition: { ...DEFAULT_SETTINGS.rednoteBackgroundPosition }
+    }));
   }
 
   private renderEmptyState(stage: HTMLElement): void {

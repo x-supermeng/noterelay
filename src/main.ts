@@ -1,6 +1,7 @@
 import { Plugin, type WorkspaceLeaf } from "obsidian";
 import { DEFAULT_SETTINGS } from "./defaults";
 import type { PluginSettings } from "./types";
+import { migrateRednoteTypography } from "./platforms/rednote/theme";
 import { NoteRelaySettingTab } from "./ui/settingsTab";
 import { NOTERELAY_VIEW, NoteRelayView } from "./ui/noteRelayView";
 import { openPluginSettings } from "./ui/openSettings";
@@ -33,6 +34,10 @@ export default class NoteRelayPlugin extends Plugin {
   async loadSettings(): Promise<void> {
     const stored = (await this.loadData()) as Partial<PluginSettings> | null;
     this.settings = { ...structuredClone(DEFAULT_SETTINGS), ...(stored ?? {}) };
+    if (!Array.isArray(stored?.customRednoteThemes)) {
+      this.settings.customRednoteThemes = [];
+      if (stored) migrateRednoteTypography(this.settings);
+    }
     this.settings.enabledPlatforms = {
       ...DEFAULT_SETTINGS.enabledPlatforms,
       ...(stored?.enabledPlatforms ?? {})
@@ -79,8 +84,9 @@ export default class NoteRelayPlugin extends Plugin {
     }
   }
 
-  async saveSettings(): Promise<void> {
+  async saveSettings(refreshPreview = true): Promise<void> {
     await this.saveData(this.settings);
+    if (!refreshPreview) return;
     this.app.workspace.getLeavesOfType(NOTERELAY_VIEW).forEach((leaf) => {
       if (leaf.view instanceof NoteRelayView) leaf.view.render();
     });

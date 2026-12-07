@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import * as esbuild from "esbuild";
 
 test("settings expose platform visibility controls before account settings", async () => {
   const [defaults, settings, view, styles] = await Promise.all([
@@ -32,4 +33,37 @@ test("WeChat and Rednote presentation preferences are stored by account", async 
   assert.match(view, /settingsForAccount\(this\.plugin\.settings, account\)/);
   assert.match(view, /rememberAccountPreferences/);
   assert.match(modal, /rememberAccountPreferences/);
+});
+
+test("Rednote date and font color use legacy defaults and remember each account's choices", async () => {
+  const bundle = await esbuild.build({
+    stdin: {
+      contents: 'export * from "./src/core/accountPreferences"; export { DEFAULT_SETTINGS } from "./src/defaults";',
+      resolveDir: process.cwd()
+    },
+    bundle: true,
+    format: "esm",
+    write: false
+  });
+  const { DEFAULT_SETTINGS, settingsForAccount, rememberAccountPreferences } = await import(
+    `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`
+  );
+  const settings = structuredClone(DEFAULT_SETTINGS);
+  const first = { id: "first", platform: "rednote" };
+  const second = { id: "second", platform: "rednote" };
+  settings.accountPreferences.first = { rednoteTemplateId: "default" };
+  assert.deepEqual(settingsForAccount(settings, first).rednoteDate, { mode: "today", customDate: "" });
+  assert.equal(settingsForAccount(settings, first).rednoteFontColor, "");
+
+  const hiddenDate = { mode: "hidden", customDate: "2024-02-29" };
+  rememberAccountPreferences(settings, first, { rednoteDate: hiddenDate, rednoteFontColor: "#189060" });
+  assert.deepEqual(settingsForAccount(settings, first).rednoteDate, hiddenDate);
+  assert.equal(settingsForAccount(settings, first).rednoteFontColor, "#189060");
+  assert.equal(settingsForAccount(settings, second).rednoteDate.mode, "today");
+  assert.equal(settingsForAccount(settings, second).rednoteFontColor, "");
+
+  settings.rednoteFontColor = "#233344";
+  rememberAccountPreferences(settings, first, { rednoteFontColor: "" });
+  assert.equal(settingsForAccount(settings, first).rednoteFontColor, "");
+  assert.equal(settingsForAccount(settings, second).rednoteFontColor, "#233344");
 });

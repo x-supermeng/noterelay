@@ -7,7 +7,7 @@ import { copyPng } from "../../core/clipboard";
 import { setSanitizedHtml } from "../../core/dom";
 import { escapeAttr, escapeHtml } from "../../core/html";
 import { blobToDataUrl } from "../../core/imageData";
-import type { RenderContext, RednoteTemplateId } from "../../types";
+import type { RednoteDateSettings, RenderContext, RednoteTemplateId } from "../../types";
 import type { PlatformAdapter } from "../platform";
 import { compactTableToFit, contentOverflows, firstBodyNode, movableContentNodes, splitElementToFit } from "./domPaginate";
 import { splitByHeading } from "./paginate";
@@ -57,9 +57,6 @@ export class RednoteAdapter implements PlatformAdapter {
     const cards = createDiv();
     cards.className = "noterelay-rednote-cards";
     pages.forEach((page, index) => cards.appendChild(this.createCard(page, index, index, context, previewHeight)));
-    const copyButtonHost = createDiv();
-    setSanitizedHtml(copyButtonHost, copyIconButton());
-    cards.append(...Array.from(copyButtonHost.childNodes));
 
     const nav = createDiv();
     nav.className = "noterelay-card-nav";
@@ -78,8 +75,8 @@ export class RednoteAdapter implements PlatformAdapter {
     });
     this.updateNavigation(nav, 0, pages.length);
     root.append(cards);
-    this.attachImageControls(root, context);
     root.append(nav);
+    this.attachImageControls(root, context);
     root.querySelectorAll<HTMLImageElement>("img").forEach((image) => {
       if (!image.complete) image.addEventListener("load", () => void this.ensureLayout(root, context).catch(() => undefined), { once: true });
     });
@@ -136,30 +133,38 @@ export class RednoteAdapter implements PlatformAdapter {
       "--nr-card-width": `${PREVIEW_WIDTH}px`,
       "--nr-card-height": `${previewHeight}px`,
       "--nr-card-padding": `${tokens.cardPadding}px`,
-      "--nr-card-background": settings.rednoteBackgroundImage ? "transparent" : tokens.background,
+      "--nr-card-background": tokens.background,
+      "--nr-background-opacity": String(settings.rednoteBackgroundOpacity),
       "--nr-card-text": tokens.text,
-      "--nr-card-font": settings.rednoteFontFamily,
-      "--nr-card-font-size": `${settings.rednoteFontSize}px`,
+      "--nr-card-font": settings.rednoteFontFamily || tokens.fontFamily,
+      "--nr-card-heading-font": settings.rednoteFontFamily || tokens.headingFontFamily,
+      "--nr-card-font-size": `${settings.rednoteFontSize || tokens.baseFontSize}px`,
       "--nr-card-line-height": String(tokens.lineHeight),
       "--nr-card-radius": `${tokens.radius}px`,
       "--nr-accent": tokens.accent,
       "--nr-surface": tokens.surface,
       "--nr-border": tokens.border,
+      "--nr-image-radius": `${tokens.rednoteImage?.radius ?? 0}px`,
+      "--nr-image-border-width": `${tokens.rednoteImage?.borderWidth ?? 0}px`,
+      "--nr-image-border-color": tokens.rednoteImage?.borderColor ?? tokens.border,
       "--nr-muted": tokens.muted,
       "--nr-title": tokens.title ?? tokens.text,
       "--nr-code": tokens.code ?? tokens.surface,
       "--nr-quote-background": tokens.quoteBackground ?? "transparent",
       "--nr-card-shadow": tokens.glow ?? "0 4px 12px rgba(0,0,0,.1)"
     });
+    if (settings.rednoteFontColor) card.setCssProps({ "--nr-font-color": settings.rednoteFontColor });
     const background = renderCardBackground(settings.rednoteBackgroundImage, settings.rednoteBackgroundScale, settings.rednoteBackgroundPosition);
-    setSanitizedHtml(card, `${background}${renderCardHeader(settings.rednoteTemplateId, account?.name ?? "创作者", account?.handle ?? "", account?.avatarUrl ?? "")}<section class="red-preview-content"><main class="noterelay-card-content red-content-section red-section-active">${markdown.render(page, { resolveImageSrc: context.resolveImageSrc, imageIndex: 0, sectionIndex })}</main></section>${renderCardFooter(settings.rednoteTemplateId, account?.signature || "夜半过后，光明便启程", account?.handle || "欢迎关注", account?.name || "创作者")}`);
+    const header = renderCardHeader(settings.rednoteTemplateId, account?.name ?? "创作者", account?.handle ?? "", account?.avatarUrl ?? "", settings.rednoteDate);
+    const footer = renderCardFooter(settings.rednoteTemplateId, account?.signature || "夜半过后，光明便启程", account?.handle?.trim() ?? "", account?.name || "创作者");
+    setSanitizedHtml(card, `${background}${header}<section class="red-preview-content"><main class="noterelay-card-content red-content-section red-section-active">${markdown.render(page, { resolveImageSrc: context.resolveImageSrc, imageIndex: 0, sectionIndex })}</main></section>${footer}`);
     const overrides = context.notePath ? settings.rednoteImageWidths[context.notePath] : undefined;
     const radii = context.notePath ? settings.rednoteImageRadii[context.notePath] : undefined;
     card.querySelectorAll<HTMLImageElement>(".noterelay-card-content img[data-noterelay-image-key]").forEach((image) => {
       const imageKey = image.dataset.noterelayImageKey || "";
       const width = overrides?.[imageKey];
       if (Number.isFinite(width)) this.applyImageWidth(image, width);
-      this.applyImageRadius(image, radii?.[imageKey] ?? 0);
+      this.applyImageRadius(image, radii?.[imageKey]);
     });
     return card;
   }
@@ -289,8 +294,7 @@ export class RednoteAdapter implements PlatformAdapter {
         cacheBust: false,
         backgroundColor: context.theme.tokens.background,
         imagePlaceholder: TRANSPARENT_PIXEL,
-        onImageErrorHandler: () => undefined,
-        filter: (node) => !(node.instanceOf(HTMLElement) && node.hasAttribute("data-rednote-copy"))
+        onImageErrorHandler: () => undefined
       });
     } finally {
       restoreImages();
@@ -312,7 +316,7 @@ export class RednoteAdapter implements PlatformAdapter {
     images.forEach((image) => image.addClass("is-adjustable-image"));
 
     const controls = createDiv({ cls: "noterelay-image-controls" });
-    controls.createSpan({ cls: "noterelay-image-controls-label", text: "图片" });
+    controls.createSpan({ cls: "noterelay-image-controls-label", text: "正文图片" });
     const selector = controls.createEl("select", { attr: { "aria-label": "选择正文图片", "data-rednote-image-select": "true" } });
     images.forEach((image, index) => {
       const source = image.dataset.noterelaySource || image.alt || `图片 ${index + 1}`;
@@ -327,8 +331,10 @@ export class RednoteAdapter implements PlatformAdapter {
     controls.createSpan({ cls: "noterelay-image-control-row-label", text: "圆角" });
     const radiusSlider = controls.createEl("input", { type: "range", attr: { min: "0", max: "32", step: "1", "aria-label": "图片圆角" } });
     const radiusValue = controls.createSpan({ cls: "noterelay-image-radius-value" });
+    const radiusReset = controls.createEl("button", { text: "圆角跟随主题", cls: "noterelay-image-radius-reset", attr: { type: "button" } });
     root.appendChild(controls);
 
+    const themeRadius = context.theme.tokens.rednoteImage?.radius ?? 0;
     const noteOverrides = () => context.notePath ? context.settings.rednoteImageWidths[context.notePath] : undefined;
     const noteRadii = () => context.notePath ? context.settings.rednoteImageRadii[context.notePath] : undefined;
     const selectedImage = () => root.querySelector<HTMLImageElement>(`.noterelay-card-content img[data-noterelay-image-key="${CSS.escape(selector.value)}"]`);
@@ -357,9 +363,7 @@ export class RednoteAdapter implements PlatformAdapter {
       selector.value = imageKey;
       images.forEach((image) => image.toggleAttribute("data-noterelay-selected", image.dataset.noterelayImageKey === imageKey));
       updateWidthStatus();
-      const radius = noteRadii()?.[imageKey] ?? 0;
-      radiusSlider.value = String(radius);
-      radiusValue.textContent = `${radius}px`;
+      updateRadiusStatus(noteRadii()?.[imageKey]);
     };
     const previewWidth = (width?: number) => {
       const image = selectedImage();
@@ -373,13 +377,18 @@ export class RednoteAdapter implements PlatformAdapter {
       if (save) void save.then(scheduleWidthStatus, scheduleWidthStatus);
       else scheduleWidthStatus();
     };
-    const previewRadius = (radius: number) => {
+    const updateRadiusStatus = (radius?: number) => {
+      radiusSlider.value = String(radius ?? themeRadius);
+      radiusValue.textContent = radius === undefined ? `主题 · ${themeRadius}px` : `${radius}px`;
+      radiusReset.disabled = radius === undefined;
+    };
+    const previewRadius = (radius?: number) => {
       const image = selectedImage();
       if (!image) return;
       this.applyImageRadius(image, radius);
-      radiusValue.textContent = `${radius}px`;
+      updateRadiusStatus(radius);
     };
-    const commitRadius = (radius: number) => void context.onRednoteImageRadiusChange?.(selector.value, radius);
+    const commitRadius = (radius?: number) => void context.onRednoteImageRadiusChange?.(selector.value, radius);
 
     images.forEach((image) => image.addEventListener("click", () => {
       selectImage(image.dataset.noterelayImageKey || "");
@@ -402,6 +411,7 @@ export class RednoteAdapter implements PlatformAdapter {
     slider.addEventListener("change", () => commitWidth(Number(slider.value)));
     radiusSlider.addEventListener("input", () => previewRadius(Number(radiusSlider.value)));
     radiusSlider.addEventListener("change", () => commitRadius(Number(radiusSlider.value)));
+    radiusReset.addEventListener("click", () => { previewRadius(); commitRadius(); });
     images.forEach((image) => {
       image.addEventListener("load", scheduleWidthStatus, { once: true });
       if (image.complete) scheduleWidthStatus();
@@ -425,7 +435,11 @@ export class RednoteAdapter implements PlatformAdapter {
     image.addClass("has-custom-size");
   }
 
-  private applyImageRadius(image: HTMLImageElement, radius: number): void {
+  private applyImageRadius(image: HTMLImageElement, radius?: number): void {
+    if (radius === undefined) {
+      image.style.removeProperty("--nr-image-radius");
+      return;
+    }
     image.setCssProps({ "--nr-image-radius": `${Math.max(0, Math.min(32, radius))}px` });
   }
 
@@ -457,20 +471,20 @@ function nextAnimationFrame(): Promise<void> {
   return new Promise((resolve) => window.requestAnimationFrame(() => resolve()));
 }
 
-function renderCardHeader(template: RednoteTemplateId, name: string, handle: string, avatarUrl: string): string {
+function renderCardHeader(template: RednoteTemplateId, name: string, handle: string, avatarUrl: string, date: RednoteDateSettings): string {
   if (template === "notes") return `<header class="red-preview-header red-notes-header"><section class="red-notes-bar"><span class="red-notes-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>备忘录</span></span><span class="red-notes-actions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13"/></svg></span><span class="red-notes-more"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></span></section></header>`;
   const avatar = avatarUrl ? `<img src="${escapeAttr(avatarUrl)}" alt="用户头像">` : `<span class="red-avatar-placeholder"><span class="red-avatar-upload-icon">📷</span></span>`;
   const userId = handle.trim() ? `<small class="red-user-id">${escapeHtml(handle.trim())}</small>` : "";
-  return `<header class="red-preview-header"><section class="red-user-info"><section class="red-user-left"><span class="red-user-avatar">${avatar}</span><span class="red-user-meta${userId ? "" : " is-name-only"}"><span class="red-user-name-container"><strong class="red-user-name">${escapeHtml(name)}</strong><span class="red-verified-icon">✓</span></span>${userId}</span></section><span class="red-user-right"><small class="red-post-time">${escapeHtml(new Date().toLocaleDateString("zh-CN"))}</small></span></section></header>`;
+  const dateText = date.mode === "custom" ? date.customDate.replace(/-0?/g, "/")
+    : date.mode === "hidden" ? "" : new Date().toLocaleDateString("zh-CN");
+  const postTime = dateText ? `<span class="red-user-right"><small class="red-post-time">${escapeHtml(dateText)}</small></span>` : "";
+  return `<header class="red-preview-header"><section class="red-user-info"><section class="red-user-left"><span class="red-user-avatar">${avatar}</span><span class="red-user-meta${userId ? "" : " is-name-only"}"><span class="red-user-name-container"><strong class="red-user-name">${escapeHtml(name)}</strong><span class="red-verified-icon">✓</span></span>${userId}</span></section>${postTime}</section></header>`;
 }
 
-function renderCardFooter(template: RednoteTemplateId, left: string, right: string, authorName: string): string {
+function renderCardFooter(template: RednoteTemplateId, signature: string, handle: string, authorName: string): string {
   if (template === "notes") return `<footer class="red-preview-footer red-notes-footer"><span class="red-notes-author">${escapeHtml(authorName)}</span></footer>`;
-  return `<footer class="red-preview-footer"><span class="red-footer-text">${escapeHtml(left)}</span><span class="red-footer-separator">|</span><span class="red-footer-text">${escapeHtml(right)}</span></footer>`;
-}
-
-function copyIconButton(): string {
-  return `<button type="button" class="red-copy-button" data-rednote-copy aria-label="复制图片到剪贴板" title="复制图片"><svg width="20" height="20" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M13 12.4316V7.8125C13 6.2592 14.2592 5 15.8125 5H40.1875C41.7408 5 43 6.2592 43 7.8125V32.1875C43 33.7408 41.7408 35 40.1875 35H35.5163" stroke="#9b9b9b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M32.1875 13H7.8125C6.2592 13 5 14.2592 5 15.8125V40.1875C5 41.7408 6.2592 43 7.8125 43H32.1875C33.7408 43 35 41.7408 35 40.1875V15.8125C35 14.2592 33.7408 13 32.1875 13Z" fill="none" stroke="#9b9b9b" stroke-width="4" stroke-linejoin="round"/></svg></button>`;
+  const accountId = handle ? `<span class="red-footer-separator">|</span><span class="red-footer-text">${escapeHtml(handle)}</span>` : "";
+  return `<footer class="red-preview-footer"><span class="red-footer-text">${escapeHtml(signature)}</span>${accountId}</footer>`;
 }
 
 function renderCardBackground(image: string, scale: number, position: { x: number; y: number }): string {

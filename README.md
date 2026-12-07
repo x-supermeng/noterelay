@@ -3,7 +3,7 @@
 [简体中文说明](README.zh-CN.md)
 
 ![Obsidian](https://img.shields.io/badge/Obsidian-Desktop-7C3AED?logo=obsidian&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.1.8-blue)
+![Version](https://img.shields.io/badge/version-0.1.9-blue)
 ![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-green)
 
 NoteRelay is an Obsidian desktop plugin for Markdown creators. It turns the active note into platform-specific previews and clipboard content for WeChat Official Accounts, Toutiao, Xiaohongshu, and X. It does not sign in to social platforms, store publishing credentials, or publish content automatically.
@@ -14,7 +14,7 @@ NoteRelay is an Obsidian desktop plugin for Markdown creators. It turns the acti
 | --- | --- | --- |
 | WeChat Official Accounts | Six built-in themes, validated AI-generated JSON themes, Markdown rich text, account variables, images, and code blocks | Copy inline-styled HTML with a plain-text fallback |
 | Toutiao | A fixed native preview modeled on the official editor, account variables, and an ending signature | Copy structured HTML with a plain-text fallback |
-| Xiaohongshu | Fixed 3:4 HD cards, automatic pagination, eleven themes, default and memo templates, backgrounds, avatars, and signatures | Download the current page, copy the current PNG, or export all pages as a ZIP archive |
+| Xiaohongshu | 3:4 HD cards, automatic pagination, eleven built-in themes, reusable custom themes, and editable dates, backgrounds, and image styles | Copy or download the current page as PNG, or export all pages as a ZIP archive |
 | X | Long-form rich-text preview, title handling, table-to-list conversion, media position markers, and a media checklist | Copy rich text and plain text; upload images, GIFs, and videos natively in X |
 
 All four platforms support multiple creator profiles. Account details are used only for previews, signatures, and `{{variable}}` replacement.
@@ -29,9 +29,21 @@ All four platforms support multiple creator profiles. Account details are used o
 
 ## Screenshots
 
-![NoteRelay main interface](https://blog-oss.x-qu.com/blog/20260723173402555.png)
+**WeChat Official Accounts · Moyu Green theme**
 
-![NoteRelay formatting preview](https://blog-oss.x-qu.com/blog/20260723173436762.png)
+![NoteRelay WeChat Official Accounts tab with a formatted article preview](assets/screenshots/wechat-preview.png)
+
+**Toutiao · Native-style preview**
+
+![NoteRelay Toutiao tab with a native-style article preview](assets/screenshots/toutiao-preview.png)
+
+**Xiaohongshu · Forest Morning theme**
+
+![NoteRelay Xiaohongshu tab with card preview, theme controls, and image export](assets/screenshots/xiaohongshu-editor.png)
+
+**X · Long-form preview and media checklist**
+
+![NoteRelay X tab with a long-form article preview and a media checklist](assets/screenshots/x-preview.png)
 
 ## Installation
 
@@ -58,7 +70,7 @@ NoteRelay currently supports Obsidian desktop only.
 3. Choose WeChat, Toutiao, Xiaohongshu, or X.
 4. Select an account, theme, or template and inspect the preview.
 5. Copy or export the result.
-6. Paste it into the destination editor and perform a final pre-publish check.
+6. Paste the content or upload the exported PNGs in the destination editor, then review the result before publishing.
 
 ### WeChat Official Accounts
 
@@ -76,11 +88,12 @@ NoteRelay currently supports Obsidian desktop only.
 
 ### Xiaohongshu
 
-- The default output is `1242 × 1660` with a `3:4` aspect ratio.
-- Content can be divided by level-one `#` or level-two `##` headings.
-- Long sections continue onto automatically generated pages.
-- Copy or download the current page, or export every page as a ZIP archive.
-- Locally uploaded avatars are validated, center-cropped, and compressed to `256 × 256`.
+1. Choose an account and the default or memo template. In the default template, you can show today's date, hide it, or pick a date.
+2. Pick one of the eleven built-in themes. A theme sets the font family, font size, text colors, card background, and image borders and corners. Use **Manage themes** to create or edit a reusable theme with a live preview and a low-contrast indicator.
+3. Expand **Individual adjustments** to override the font, size, color, or background image for the selected account. You can reduce the background image opacity for readability. Choose **Follow the theme for all** to clear those overrides. Set an individual image's width or corner radius under the preview.
+4. Review the 3:4 cards, then copy or download the current PNG, or export every page as a ZIP archive. Notes split at level-one or level-two headings, with overflow continuing onto new pages automatically.
+
+Creator profiles support an avatar and bio. Choose a local avatar in Settings to center-crop and compress it to `256 × 256`. The default template footer uses the profile signature and includes the creator ID when provided.
 
 ### X
 
@@ -176,11 +189,11 @@ The generated `main.js` file is not committed to the repository. When a maintain
 - `manifest.json`
 - `styles.css`
 
-For example, to release `0.1.8`:
+For example, to release `0.1.9`:
 
 ```bash
-git tag 0.1.8
-git push origin 0.1.8
+git tag 0.1.9
+git push origin 0.1.9
 ```
 
 ## Project structure
