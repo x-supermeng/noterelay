@@ -60,7 +60,7 @@ export function splitElementToFit(content: HTMLElement, element: HTMLElement): H
     return undefined;
   }
 
-  const safeBoundary = findSafeTextBoundary(original.textContent || "", best);
+  const safeBoundary = findSafeTextBoundary(original.textContent || "", best, original.tagName === "PRE");
   const prefix = cloneTextRange(original, 0, safeBoundary);
   const suffix = cloneTextRange(original, safeBoundary, textLength);
   candidate.replaceWith(prefix);
@@ -157,12 +157,28 @@ function canSplitByText(element: HTMLElement): boolean {
   return /^(P|PRE|BLOCKQUOTE|DIV)$/.test(element.tagName);
 }
 
-function findSafeTextBoundary(text: string, maximum: number): number {
+function findSafeTextBoundary(text: string, maximum: number, preferLineBreak = false): number {
+  if (preferLineBreak) {
+    const lineFloor = Math.max(1, maximum - 80);
+    for (let index = maximum; index >= lineFloor; index -= 1) {
+      if (text[index - 1] === "\n") return avoidSurrogateSplit(text, index);
+    }
+  }
   const floor = Math.max(1, maximum - 48);
   for (let index = maximum; index >= floor; index -= 1) {
-    if (/[\s，。！？；、,.!?;：:）)\]}]/.test(text[index - 1] || "")) return index;
+    if (/[\s，。！？；、,.!?;：:）)\]}]/.test(text[index - 1] || "")) return avoidSurrogateSplit(text, index);
   }
-  return maximum;
+  return avoidSurrogateSplit(text, maximum);
+}
+
+function avoidSurrogateSplit(text: string, index: number): number {
+  if (index <= 0 || index >= text.length) return index;
+  const prev = text.charCodeAt(index - 1);
+  const next = text.charCodeAt(index);
+  if (prev >= 0xd800 && prev <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) {
+    return index > 1 ? index - 1 : index + 1;
+  }
+  return index;
 }
 
 function cloneTextRange(source: HTMLElement, start: number, end: number): HTMLElement {

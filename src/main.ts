@@ -20,6 +20,8 @@ export default class NoteRelayPlugin extends Plugin {
     this.addCommand({ id: "open-settings", name: "打开账号与排版设置", callback: () => {
       openPluginSettings(this.app, this.manifest.id);
     } });
+    this.registerEvent(this.app.vault.on("rename", (file, oldPath) => void this.handleFileRename(file.path, oldPath)));
+    this.registerEvent(this.app.vault.on("delete", (file) => void this.handleFileDelete(file.path)));
   }
 
   async activateView(): Promise<void> {
@@ -32,56 +34,115 @@ export default class NoteRelayPlugin extends Plugin {
   }
 
   async loadSettings(): Promise<void> {
-    const stored = (await this.loadData()) as Partial<PluginSettings> | null;
-    this.settings = { ...structuredClone(DEFAULT_SETTINGS), ...(stored ?? {}) };
-    if (!Array.isArray(stored?.customRednoteThemes)) {
-      this.settings.customRednoteThemes = [];
-      if (stored) migrateRednoteTypography(this.settings);
-    }
+    const raw = (await this.loadData()) as unknown;
+    const stored = isRecord(raw) ? (raw as Partial<PluginSettings>) : null;
+    const defaults = structuredClone(DEFAULT_SETTINGS);
+    let dirty = raw !== null && stored === null;
+
+    this.settings = { ...defaults, ...(stored ?? {}) };
     this.settings.enabledPlatforms = {
-      ...DEFAULT_SETTINGS.enabledPlatforms,
-      ...(stored?.enabledPlatforms ?? {})
+      ...defaults.enabledPlatforms,
+      ...(isRecord(stored?.enabledPlatforms) ? stored.enabledPlatforms : {})
     };
+    this.settings.activeAccountIds = isRecord(stored?.activeAccountIds)
+      ? { ...stored.activeAccountIds }
+      : {};
+    this.settings.activeThemeIds = {
+      ...defaults.activeThemeIds,
+      ...(isRecord(stored?.activeThemeIds) ? stored.activeThemeIds : {})
+    };
+
+    if (!Array.isArray(this.settings.accounts)) {
+      this.settings.accounts = [];
+      dirty = true;
+    }
     if (!Object.values(this.settings.enabledPlatforms).some(Boolean)) {
       this.settings.enabledPlatforms.wechat = true;
-      await this.saveSettings();
+      dirty = true;
     }
-    if (!this.settings.accountPreferences || typeof this.settings.accountPreferences !== "object") {
+    if (!isRecord(this.settings.accountPreferences)) {
       this.settings.accountPreferences = {};
-      await this.saveSettings();
+      dirty = true;
     }
     if (!Array.isArray(this.settings.customWechatThemes)) {
       this.settings.customWechatThemes = [];
-      await this.saveSettings();
+      dirty = true;
+    }
+    if (!Array.isArray(stored?.customRednoteThemes)) {
+      this.settings.customRednoteThemes = [];
+      if (stored) {
+        migrateRednoteTypography(this.settings);
+        dirty = true;
+      }
     }
     if (this.settings.activeThemeIds.wechat === "clean-editorial") {
       this.settings.activeThemeIds.wechat = "moyu-green";
-      await this.saveSettings();
+      dirty = true;
     }
     if (this.settings.activeThemeIds.toutiao !== "toutiao-native") {
       this.settings.activeThemeIds.toutiao = "toutiao-native";
-      await this.saveSettings();
+      dirty = true;
     }
     if (["warm-card", "rednote-clean", "mint-note", "graphite-card", "lemon-pop", "lavender-soft"].includes(this.settings.activeThemeIds.rednote ?? "")) {
       this.settings.activeThemeIds.rednote = "default";
-      await this.saveSettings();
+      dirty = true;
     }
     if (!["default", "notes"].includes(this.settings.rednoteTemplateId)) {
       this.settings.rednoteTemplateId = "default";
-      await this.saveSettings();
+      dirty = true;
     }
     if (this.settings.rednoteSplitHeading !== 1 && this.settings.rednoteSplitHeading !== 2) {
       this.settings.rednoteSplitHeading = 2;
-      await this.saveSettings();
+      dirty = true;
     }
-    if (!this.settings.rednoteImageWidths || typeof this.settings.rednoteImageWidths !== "object") {
+    if (typeof this.settings.rednoteCopyScale !== "number" || !Number.isFinite(this.settings.rednoteCopyScale)) {
+      this.settings.rednoteCopyScale = defaults.rednoteCopyScale;
+      dirty = true;
+    }
+    if (!isRecord(this.settings.rednoteDate)
+      || !["today", "hidden", "custom"].includes(this.settings.rednoteDate.mode)
+      || typeof this.settings.rednoteDate.customDate !== "string") {
+      this.settings.rednoteDate = defaults.rednoteDate;
+      dirty = true;
+    }
+    if (typeof this.settings.rednoteAppearanceExpanded !== "boolean") {
+      this.settings.rednoteAppearanceExpanded = defaults.rednoteAppearanceExpanded;
+      dirty = true;
+    }
+    const opacity = this.settings.rednoteBackgroundOpacity;
+    if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1) {
+      this.settings.rednoteBackgroundOpacity = defaults.rednoteBackgroundOpacity;
+      dirty = true;
+    }
+    if (typeof this.settings.rednoteFontSize !== "number" || !Number.isFinite(this.settings.rednoteFontSize)) {
+      this.settings.rednoteFontSize = defaults.rednoteFontSize;
+      dirty = true;
+    }
+    if (!isRecord(stored?.rednoteBackgroundPosition)) {
+      this.settings.rednoteBackgroundPosition = { ...defaults.rednoteBackgroundPosition };
+      if (stored && "rednoteBackgroundPosition" in stored) dirty = true;
+    } else {
+      const x = stored.rednoteBackgroundPosition.x;
+      const y = stored.rednoteBackgroundPosition.y;
+      this.settings.rednoteBackgroundPosition = {
+        x: typeof x === "number" && Number.isFinite(x) ? x : 0,
+        y: typeof y === "number" && Number.isFinite(y) ? y : 0
+      };
+    }
+    if (!isRecord(this.settings.rednoteImageWidths)) {
       this.settings.rednoteImageWidths = {};
-      await this.saveSettings();
+      dirty = true;
     }
-    if (!this.settings.rednoteImageRadii || typeof this.settings.rednoteImageRadii !== "object") {
+    if (!isRecord(this.settings.rednoteImageRadii)) {
       this.settings.rednoteImageRadii = {};
-      await this.saveSettings();
+      dirty = true;
     }
+    if (typeof this.settings.xIncludeTitle !== "boolean") {
+      this.settings.xIncludeTitle = defaults.xIncludeTitle;
+      dirty = true;
+    }
+
+    if (dirty) await this.saveData(this.settings);
   }
 
   async saveSettings(refreshPreview = true): Promise<void> {
@@ -91,4 +152,36 @@ export default class NoteRelayPlugin extends Plugin {
       if (leaf.view instanceof NoteRelayView) leaf.view.render();
     });
   }
+
+  private async handleFileRename(newPath: string, oldPath: string): Promise<void> {
+    let changed = false;
+    if (oldPath in this.settings.rednoteImageWidths) {
+      this.settings.rednoteImageWidths[newPath] = this.settings.rednoteImageWidths[oldPath];
+      delete this.settings.rednoteImageWidths[oldPath];
+      changed = true;
+    }
+    if (oldPath in this.settings.rednoteImageRadii) {
+      this.settings.rednoteImageRadii[newPath] = this.settings.rednoteImageRadii[oldPath];
+      delete this.settings.rednoteImageRadii[oldPath];
+      changed = true;
+    }
+    if (changed) await this.saveData(this.settings);
+  }
+
+  private async handleFileDelete(path: string): Promise<void> {
+    let changed = false;
+    if (path in this.settings.rednoteImageWidths) {
+      delete this.settings.rednoteImageWidths[path];
+      changed = true;
+    }
+    if (path in this.settings.rednoteImageRadii) {
+      delete this.settings.rednoteImageRadii[path];
+      changed = true;
+    }
+    if (changed) await this.saveData(this.settings);
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }

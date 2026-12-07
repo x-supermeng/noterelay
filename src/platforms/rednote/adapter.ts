@@ -11,10 +11,9 @@ import type { RednoteDateSettings, RenderContext, RednoteTemplateId } from "../.
 import type { PlatformAdapter } from "../platform";
 import { compactTableToFit, contentOverflows, firstBodyNode, movableContentNodes, splitElementToFit } from "./domPaginate";
 import { splitByHeading } from "./paginate";
-import { REDNOTE_IMAGE_SIZE } from "./presets";
+import { REDNOTE_IMAGE_SIZE, REDNOTE_PREVIEW_WIDTH as PREVIEW_WIDTH } from "./presets";
 
 const markdown = new MarkdownIt({ html: false, linkify: true, typographer: true });
-const PREVIEW_WIDTH = 450;
 const TRANSPARENT_PIXEL = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
 const layoutPromises = new WeakMap<HTMLElement, Promise<void>>();
 const defaultImageRenderer = markdown.renderer.rules.image ?? ((tokens, index, options, _env, self) => self.renderToken(tokens, index, options));
@@ -47,12 +46,13 @@ export class RednoteAdapter implements PlatformAdapter {
   render(context: RenderContext): HTMLElement {
     const { note, account, settings } = context;
     const imageSize = REDNOTE_IMAGE_SIZE;
-    const resolvedMarkdown = replaceAccountVariables(note.markdown, account);
+    const resolvedMarkdown = replaceAccountVariables(note.markdown, account, { 标题: note.title, 主题名: context.theme.name });
     const pages = splitByHeading(resolvedMarkdown, settings.rednoteSplitHeading);
     const previewHeight = Math.round(PREVIEW_WIDTH * imageSize.height / imageSize.width);
     const root = createDiv();
     root.className = `noterelay-rednote noterelay-themed is-template-${settings.rednoteTemplateId}`;
     root.dataset.activeIndex = "0";
+    root.setCssProps({ "--nr-card-width": `${PREVIEW_WIDTH}px` });
 
     const cards = createDiv();
     cards.className = "noterelay-rednote-cards";
@@ -78,7 +78,13 @@ export class RednoteAdapter implements PlatformAdapter {
     root.append(nav);
     this.attachImageControls(root, context);
     root.querySelectorAll<HTMLImageElement>("img").forEach((image) => {
-      if (!image.complete) image.addEventListener("load", () => void this.ensureLayout(root, context).catch(() => undefined), { once: true });
+      if (!image.complete) {
+        image.addEventListener("load", () => {
+          if (root.dataset.exporting === "true") return;
+          if (root.dataset.layoutBalanced === "true") delete root.dataset.layoutBalanced;
+          void this.ensureLayout(root, context).catch(() => undefined);
+        }, { once: true });
+      }
     });
     window.requestAnimationFrame(() => void this.ensureLayout(root, context).catch(() => undefined));
     return root;
@@ -225,22 +231,23 @@ export class RednoteAdapter implements PlatformAdapter {
         const nextContent = nextCard.querySelector<HTMLElement>(".noterelay-card-content");
         if (!nextContent) break;
         nextContent.insertBefore(overflowNode, firstBodyNode(nextContent));
-        const trailing = movableContentNodes(content).at(-1);
-        if (trailing && /^H[3-6]$/.test(trailing.tagName)) {
+        let trailing = movableContentNodes(content).at(-1);
+        while (trailing && /^H[3-6]$/.test(trailing.tagName)) {
           trailing.remove();
           nextContent.insertBefore(trailing, firstBodyNode(nextContent));
+          trailing = movableContentNodes(content).at(-1);
         }
       }
       card.removeClass("is-measuring");
       cardIndex += 1;
     }
     const cards = Array.from(host.querySelectorAll<HTMLElement>(".noterelay-rednote-card"));
-    cards.forEach((card, index) => {
-      card.dataset.cardIndex = String(index);
-      card.toggleClass("is-active", index === Number(root.dataset.activeIndex || 0));
-    });
     const active = Math.min(Number(root.dataset.activeIndex || 0), Math.max(0, cards.length - 1));
     root.dataset.activeIndex = String(active);
+    cards.forEach((card, index) => {
+      card.dataset.cardIndex = String(index);
+      card.toggleClass("is-active", index === active);
+    });
     const label = nav?.querySelector("span");
     if (label) label.textContent = `${active + 1} / ${cards.length}`;
     if (nav) this.updateNavigation(nav, active, cards.length);
@@ -266,7 +273,8 @@ export class RednoteAdapter implements PlatformAdapter {
     const previewHeight = Math.round(PREVIEW_WIDTH * REDNOTE_IMAGE_SIZE.height / REDNOTE_IMAGE_SIZE.width);
     const card = this.createCard("", total, Number(sectionIndex), context, previewHeight);
     card.removeClass("is-active");
-    const sourceHeading = current.querySelector<HTMLElement>(".noterelay-card-content > h1, .noterelay-card-content > h2");
+    const sourceHeading = current.querySelector<HTMLElement>(".noterelay-card-content > h2")
+      ?? current.querySelector<HTMLElement>(".noterelay-card-content > h1");
     const target = card.querySelector<HTMLElement>(".noterelay-card-content");
     if (sourceHeading && target) {
       const heading = sourceHeading.cloneNode(true) as HTMLElement;
@@ -280,6 +288,8 @@ export class RednoteAdapter implements PlatformAdapter {
   }
 
   private async renderCardPng(card: HTMLElement, context: RenderContext): Promise<string> {
+    const rootEl = card.closest<HTMLElement>(".noterelay-rednote");
+    if (rootEl) rootEl.dataset.exporting = "true";
     const wasActive = card.hasClass("is-active");
     const selectedImages = Array.from(card.querySelectorAll<HTMLImageElement>("[data-noterelay-selected]"));
     selectedImages.forEach((image) => image.removeAttribute("data-noterelay-selected"));
@@ -289,8 +299,9 @@ export class RednoteAdapter implements PlatformAdapter {
       await waitForImages(card);
       restoreImages = await inlineImagesForExport(card, context);
       const exportWidth = Number(card.dataset.exportWidth || PREVIEW_WIDTH);
+      const scaleMultiplier = Math.max(1, Math.min(3, context.settings.rednoteCopyScale || 2)) / 2;
       return await toPng(card, {
-        pixelRatio: exportWidth / PREVIEW_WIDTH,
+        pixelRatio: (exportWidth / PREVIEW_WIDTH) * scaleMultiplier,
         cacheBust: false,
         backgroundColor: context.theme.tokens.background,
         imagePlaceholder: TRANSPARENT_PIXEL,
@@ -300,6 +311,7 @@ export class RednoteAdapter implements PlatformAdapter {
       restoreImages();
       selectedImages.forEach((image) => image.setAttribute("data-noterelay-selected", ""));
       card.toggleClass("is-active", wasActive);
+      if (rootEl) delete rootEl.dataset.exporting;
     }
   }
 
@@ -311,14 +323,15 @@ export class RednoteAdapter implements PlatformAdapter {
   }
 
   private attachImageControls(root: HTMLElement, context: RenderContext): void {
-    const images = Array.from(root.querySelectorAll<HTMLImageElement>(".noterelay-card-content img[data-noterelay-image-key]"));
-    if (!images.length) return;
-    images.forEach((image) => image.addClass("is-adjustable-image"));
+    const allImages = () => Array.from(root.querySelectorAll<HTMLImageElement>(".noterelay-card-content img[data-noterelay-image-key]"));
+    const initialImages = allImages();
+    if (!initialImages.length) return;
+    initialImages.forEach((image) => image.addClass("is-adjustable-image"));
 
     const controls = createDiv({ cls: "noterelay-image-controls" });
     controls.createSpan({ cls: "noterelay-image-controls-label", text: "正文图片" });
     const selector = controls.createEl("select", { attr: { "aria-label": "选择正文图片", "data-rednote-image-select": "true" } });
-    images.forEach((image, index) => {
+    initialImages.forEach((image, index) => {
       const source = image.dataset.noterelaySource || image.alt || `图片 ${index + 1}`;
       const filename = source.split(/[\\/]/).pop()?.replace(/[?#].*$/, "") || `图片 ${index + 1}`;
       selector.createEl("option", { value: image.dataset.noterelayImageKey || "", text: `${index + 1}. ${image.alt || filename}` });
@@ -361,7 +374,10 @@ export class RednoteAdapter implements PlatformAdapter {
     };
     const selectImage = (imageKey: string) => {
       selector.value = imageKey;
-      images.forEach((image) => image.toggleAttribute("data-noterelay-selected", image.dataset.noterelayImageKey === imageKey));
+      allImages().forEach((image) => {
+        image.addClass("is-adjustable-image");
+        image.toggleAttribute("data-noterelay-selected", image.dataset.noterelayImageKey === imageKey);
+      });
       updateWidthStatus();
       updateRadiusStatus(noteRadii()?.[imageKey]);
     };
@@ -390,11 +406,14 @@ export class RednoteAdapter implements PlatformAdapter {
     };
     const commitRadius = (radius?: number) => void context.onRednoteImageRadiusChange?.(selector.value, radius);
 
-    images.forEach((image) => image.addEventListener("click", () => {
-      selectImage(image.dataset.noterelayImageKey || "");
-      this.revealImage(root, image.dataset.noterelayImageKey || "");
+    root.addEventListener("click", (event) => {
+      const image = (event.target as HTMLElement).closest<HTMLImageElement>(".noterelay-card-content img[data-noterelay-image-key]");
+      if (!image) return;
+      const imageKey = image.dataset.noterelayImageKey || "";
+      selectImage(imageKey);
+      this.revealImage(root, imageKey);
       scheduleWidthStatus();
-    }));
+    });
     selector.addEventListener("change", () => {
       selectImage(selector.value);
       this.revealImage(root, selector.value);
@@ -412,16 +431,20 @@ export class RednoteAdapter implements PlatformAdapter {
     radiusSlider.addEventListener("input", () => previewRadius(Number(radiusSlider.value)));
     radiusSlider.addEventListener("change", () => commitRadius(Number(radiusSlider.value)));
     radiusReset.addEventListener("click", () => { previewRadius(); commitRadius(); });
-    images.forEach((image) => {
+    initialImages.forEach((image) => {
       image.addEventListener("load", scheduleWidthStatus, { once: true });
       if (image.complete) scheduleWidthStatus();
     });
-    root.addEventListener("noterelay-rednote-layout", scheduleWidthStatus);
-    const initialImageKey = context.rednoteFocusImageKey && images.some((image) => image.dataset.noterelayImageKey === context.rednoteFocusImageKey)
+    root.addEventListener("noterelay-rednote-layout", () => {
+      selectImage(selector.value);
+      scheduleWidthStatus();
+    });
+    const focusImageKey = context.rednoteFocusImageKey && initialImages.some((image) => image.dataset.noterelayImageKey === context.rednoteFocusImageKey)
       ? context.rednoteFocusImageKey
-      : images[0].dataset.noterelayImageKey || "";
+      : undefined;
+    const initialImageKey = focusImageKey ?? (initialImages[0].dataset.noterelayImageKey || "");
     selectImage(initialImageKey);
-    this.revealImage(root, initialImageKey);
+    if (focusImageKey) this.revealImage(root, focusImageKey);
     scheduleWidthStatus();
   }
 
@@ -534,9 +557,14 @@ async function inlineImagesForExport(root: HTMLElement, context: RenderContext):
       const originalSrc = image.src;
       if (!originalSrc || originalSrc.startsWith("data:")) continue;
       const source = image.dataset.noterelaySource || originalSrc;
+      const isRemote = /^https?:\/\//i.test(source) || /^https?:\/\//i.test(originalSrc);
+      let triedRemoteFetch = false;
       let dataUrl: string | undefined;
-      try { dataUrl = await context.resolveImageDataUrl?.(source); } catch { /* Fall through to browser conversion. */ }
-      if (!dataUrl) {
+      if (context.resolveImageDataUrl) {
+        if (isRemote) triedRemoteFetch = true;
+        try { dataUrl = await context.resolveImageDataUrl(source); } catch { /* Fall through to browser conversion. */ }
+      }
+      if (!dataUrl && !triedRemoteFetch) {
         try { dataUrl = await fetchImageAsDataUrl(originalSrc); } catch { /* Try the already-rendered pixels next. */ }
       }
       if (!dataUrl) {

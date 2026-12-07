@@ -1,7 +1,24 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import test from "node:test";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test, { after } from "node:test";
+import { pathToFileURL } from "node:url";
 import * as esbuild from "esbuild";
+
+const tempDirs = [];
+
+after(async () => {
+  await Promise.all(tempDirs.map((dir) => rm(dir, { recursive: true, force: true })));
+});
+
+async function importBundled(entry, name) {
+  const dir = await mkdtemp(join(tmpdir(), "noterelay-test-"));
+  tempDirs.push(dir);
+  const outfile = join(dir, `${name}.mjs`);
+  await esbuild.build({ entryPoints: [entry], outfile, bundle: true, platform: "node", format: "esm", logLevel: "silent" });
+  return import(`${pathToFileURL(outfile).href}?test=${Date.now()}`);
+}
 
 test("settings expose platform visibility controls before account settings", async () => {
   const [defaults, settings, view, styles] = await Promise.all([
@@ -66,4 +83,30 @@ test("Rednote date and font color use legacy defaults and remember each account'
   rememberAccountPreferences(settings, first, { rednoteFontColor: "" });
   assert.equal(settingsForAccount(settings, first).rednoteFontColor, "");
   assert.equal(settingsForAccount(settings, second).rednoteFontColor, "#233344");
+});
+
+test("account preferences stay isolated across multiple accounts without mutating global defaults", async () => {
+  const [{ DEFAULT_SETTINGS }, { rememberAccountPreferences, resolveSelectedAccount, settingsForAccount }] = await Promise.all([
+    importBundled("src/defaults.ts", "defaults"),
+    importBundled("src/core/accountPreferences.ts", "account-preferences")
+  ]);
+  const settings = structuredClone(DEFAULT_SETTINGS);
+  const accountA = { id: "acc-a", platform: "rednote", name: "号A", handle: "", avatarUrl: "", signature: "", enabled: true };
+  const accountB = { id: "acc-b", platform: "rednote", name: "号B", handle: "", avatarUrl: "", signature: "", enabled: true };
+
+  rememberAccountPreferences(settings, accountA, { themeId: "ocean", rednoteFontSize: 22 });
+  assert.equal(settings.activeThemeIds.rednote, "default");
+  assert.equal(settings.rednoteFontSize, 0);
+
+  const effectiveA = settingsForAccount(settings, accountA);
+  const effectiveB = settingsForAccount(settings, accountB);
+  assert.equal(effectiveA.activeThemeIds.rednote, "ocean");
+  assert.equal(effectiveA.rednoteFontSize, 22);
+  assert.equal(effectiveB.activeThemeIds.rednote, "default");
+  assert.equal(effectiveB.rednoteFontSize, 0);
+
+  settings.activeAccountIds.rednote = "";
+  assert.equal(resolveSelectedAccount(settings, "rednote", [accountA, accountB]), undefined);
+  settings.activeAccountIds.rednote = "acc-b";
+  assert.equal(resolveSelectedAccount(settings, "rednote", [accountA, accountB])?.id, "acc-b");
 });

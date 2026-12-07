@@ -1,11 +1,16 @@
 import { App, Modal, Notice, Setting } from "obsidian";
 import type NoteRelayPlugin from "../main";
 import { CUSTOM_WECHAT_THEME_EXAMPLE, customWechatThemePrompt, parseCustomWechatTheme, parseStoredCustomWechatTheme } from "../platforms/wechat/customTheme";
+import { ConfirmModal, styleDestructiveButton } from "./uiHelpers";
 
 export class CustomWechatThemesModal extends Modal {
   private editor?: HTMLTextAreaElement;
   private validation?: HTMLElement;
+  private editingBar?: HTMLElement;
+  private editingLabel?: HTMLElement;
+  private resetEditButton?: HTMLButtonElement;
   private editingStoredIndex?: number;
+  private editingOriginalId?: string;
 
   constructor(app: App, private readonly plugin: NoteRelayPlugin, private readonly onSaved: () => void) {
     super(app);
@@ -13,6 +18,7 @@ export class CustomWechatThemesModal extends Modal {
 
   onOpen(): void {
     this.editingStoredIndex = undefined;
+    this.editingOriginalId = undefined;
     this.contentEl.empty();
     this.modalEl.addClass("noterelay-custom-theme-modal-shell");
     this.contentEl.addClass("noterelay-custom-theme-modal");
@@ -25,18 +31,26 @@ export class CustomWechatThemesModal extends Modal {
     promptSetting.settingEl.addClass("noterelay-custom-theme-setting");
     promptSetting.addButton((button) => button.setButtonText("复制提示词").setCta().onClick(() => void this.copyPrompt()));
 
+    this.editingBar = this.contentEl.createDiv({ cls: "noterelay-custom-theme-editing-bar" });
+    this.editingLabel = this.editingBar.createSpan({ cls: "noterelay-custom-theme-editing-label" });
+    this.resetEditButton = this.editingBar.createEl("button", { text: "新建主题", attr: { type: "button" } });
+    this.resetEditButton.addEventListener("click", () => this.resetToCreateMode());
+
     this.editor = this.contentEl.createEl("textarea", {
       cls: "noterelay-custom-theme-editor",
       attr: { "aria-label": "公众号自定义主题 JSON", placeholder: "粘贴 AI 返回的纯 JSON 配置…", spellcheck: "false" }
     });
     this.editor.value = "";
     this.validation = this.contentEl.createDiv({ cls: "noterelay-custom-theme-validation", text: "提示：JSON 内不能包含注释、代码围栏或说明文字。" });
+    this.updateEditingState();
 
     const actionsSetting = new Setting(this.contentEl);
     actionsSetting.settingEl.addClass("noterelay-custom-theme-actions");
     actionsSetting
       .addButton((button) => button.setButtonText("填入示例").onClick(() => {
         this.editingStoredIndex = undefined;
+        this.editingOriginalId = undefined;
+        this.updateEditingState();
         if (this.editor) this.editor.value = JSON.stringify(CUSTOM_WECHAT_THEME_EXAMPLE, null, 2);
         this.validate();
       }))
@@ -59,10 +73,20 @@ export class CustomWechatThemesModal extends Modal {
         invalidSetting
           .addButton((button) => button.setButtonText("载入修复").onClick(() => {
             this.editingStoredIndex = index;
+            this.editingOriginalId = undefined;
+            this.updateEditingState(`不可用配置 #${index + 1}`);
             if (this.editor) this.editor.value = JSON.stringify(storedTheme, null, 2);
             this.validate();
           }))
-          .addButton((button) => button.setWarning().setButtonText("删除").onClick(() => void this.removeAt(index)));
+          .addButton((button) => styleDestructiveButton(button).setButtonText("删除").onClick(() => {
+            new ConfirmModal(
+              this.app,
+              "删除自定义主题",
+              `确定要删除「不可用配置 #${index + 1}」吗？`,
+              "删除",
+              () => this.removeAt(index)
+            ).open();
+          }));
         return;
       }
       const savedThemeSetting = new Setting(saved)
@@ -72,11 +96,38 @@ export class CustomWechatThemesModal extends Modal {
       savedThemeSetting
         .addButton((button) => button.setButtonText("编辑").onClick(() => {
           this.editingStoredIndex = index;
+          this.editingOriginalId = theme.id;
+          this.updateEditingState(`${theme.name}（${theme.id}）`);
           if (this.editor) this.editor.value = JSON.stringify(theme, null, 2);
           this.validate();
         }))
-        .addButton((button) => button.setWarning().setButtonText("删除").onClick(() => void this.removeAt(index, theme.id)));
+        .addButton((button) => styleDestructiveButton(button).setButtonText("删除").onClick(() => {
+          new ConfirmModal(
+            this.app,
+            "删除自定义主题",
+            `确定要删除公众号主题「${theme.name}」吗？使用该主题的账号将回退到默认主题。`,
+            "删除",
+            () => this.removeAt(index, theme.id)
+          ).open();
+        }));
     });
+  }
+
+  private resetToCreateMode(): void {
+    this.editingStoredIndex = undefined;
+    this.editingOriginalId = undefined;
+    this.updateEditingState();
+    if (this.editor) this.editor.value = "";
+    this.validation?.setText("提示：JSON 内不能包含注释、代码围栏或说明文字。");
+    this.validation?.removeClass("is-valid", "is-error");
+  }
+
+  private updateEditingState(label?: string): void {
+    if (!this.editingLabel || !this.resetEditButton) return;
+    const isEditing = this.editingStoredIndex !== undefined;
+    this.editingLabel.setText(isEditing ? `正在编辑：${label ?? `#${(this.editingStoredIndex ?? 0) + 1}`}` : "当前模式：新增主题");
+    this.resetEditButton.toggleClass("is-hidden", !isEditing);
+    this.resetEditButton.disabled = !isEditing;
   }
 
   private async copyPrompt(): Promise<void> {
@@ -108,12 +159,32 @@ export class CustomWechatThemesModal extends Modal {
       this.validate();
       return;
     }
-    const matchingIndex = this.plugin.settings.customWechatThemes.findIndex((storedTheme) => parseStoredCustomWechatTheme(storedTheme).theme?.id === result.theme?.id);
-    const index = this.editingStoredIndex ?? matchingIndex;
-    if (index >= 0) this.plugin.settings.customWechatThemes[index] = result.theme;
-    else this.plugin.settings.customWechatThemes.push(result.theme);
+    const theme = result.theme;
+    const duplicateIndex = this.plugin.settings.customWechatThemes.findIndex(
+      (storedTheme, itemIndex) => itemIndex !== this.editingStoredIndex && parseStoredCustomWechatTheme(storedTheme).theme?.id === theme.id
+    );
+    if (duplicateIndex >= 0) {
+      this.validation?.setText(`校验失败：已存在 id 为「${theme.id}」的自定义主题，请修改 id 或直接编辑该主题`);
+      this.validation?.removeClass("is-valid");
+      this.validation?.addClass("is-error");
+      return;
+    }
+    const index = this.editingStoredIndex;
+    if (index !== undefined && index >= 0 && index < this.plugin.settings.customWechatThemes.length) {
+      this.plugin.settings.customWechatThemes[index] = theme;
+      if (this.editingOriginalId && this.editingOriginalId !== theme.id) {
+        if (this.plugin.settings.activeThemeIds.wechat === this.editingOriginalId) {
+          this.plugin.settings.activeThemeIds.wechat = theme.id;
+        }
+        Object.values(this.plugin.settings.accountPreferences).forEach((preferences) => {
+          if (preferences.themeId === this.editingOriginalId) preferences.themeId = theme.id;
+        });
+      }
+    } else {
+      this.plugin.settings.customWechatThemes.push(theme);
+    }
     await this.plugin.saveSettings();
-    new Notice(index >= 0 ? "自定义主题已更新" : "自定义主题已保存，可在公众号主题列表中选择");
+    new Notice(index !== undefined ? "自定义主题已更新" : "自定义主题已保存，可在公众号主题列表中选择");
     this.onSaved();
     this.onOpen();
   }
