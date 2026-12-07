@@ -42,6 +42,9 @@ export class NoteRelayView extends ItemView {
   private previewRoot?: HTMLElement;
   private renderVersion = 0;
   private rednoteFocusImageKey?: string;
+  private lastRenderedFilePath?: string;
+  private lastRenderedPlatform?: PlatformId;
+  private modifyDebounceTimer?: number;
 
   constructor(leaf: WorkspaceLeaf, private readonly plugin: NoteRelayPlugin) { super(leaf); }
   getViewType(): string { return NOTERELAY_VIEW; }
@@ -50,10 +53,25 @@ export class NoteRelayView extends ItemView {
 
   async onOpen(): Promise<void> {
     this.render();
-    this.registerEvent(this.app.workspace.on("active-leaf-change", () => this.render()));
-    this.registerEvent(this.app.vault.on("modify", (file) => {
-      if (file === this.app.workspace.getActiveFile()) this.render();
+    this.registerEvent(this.app.workspace.on("active-leaf-change", () => {
+      const activePath = this.app.workspace.getActiveFile()?.path;
+      if (activePath !== this.lastRenderedFilePath) this.render();
     }));
+    this.registerEvent(this.app.vault.on("modify", (file) => {
+      if (file !== this.app.workspace.getActiveFile()) return;
+      if (this.modifyDebounceTimer !== undefined) window.clearTimeout(this.modifyDebounceTimer);
+      this.modifyDebounceTimer = window.setTimeout(() => {
+        this.modifyDebounceTimer = undefined;
+        if (this.app.workspace.getActiveFile() === file) this.render();
+      }, 300);
+    }));
+  }
+
+  async onClose(): Promise<void> {
+    if (this.modifyDebounceTimer !== undefined) {
+      window.clearTimeout(this.modifyDebounceTimer);
+      this.modifyDebounceTimer = undefined;
+    }
   }
 
   render(): void {
@@ -62,6 +80,19 @@ export class NoteRelayView extends ItemView {
     const enabledPlatforms = configuredPlatforms.length ? configuredPlatforms : ["wechat" as PlatformId];
     if (!enabledPlatforms.includes(this.platform)) this.platform = enabledPlatforms[0] ?? "wechat";
     const platform = this.platform;
+
+    const activeFile = this.app.workspace.getActiveFile();
+    const nextPath = activeFile?.path;
+    const sameNoteAndPlatform = nextPath !== undefined && nextPath === this.lastRenderedFilePath && platform === this.lastRenderedPlatform;
+    const previousStage = this.contentEl.querySelector<HTMLElement>(".noterelay-stage");
+    const savedScrollTop = sameNoteAndPlatform && previousStage ? previousStage.scrollTop : 0;
+    const savedRednotePage = sameNoteAndPlatform && platform === "rednote" && this.previewRoot && !this.rednoteFocusImageKey
+      ? Number(this.previewRoot.dataset.activeIndex || 0)
+      : undefined;
+    if (!sameNoteAndPlatform) this.rednoteFocusImageKey = undefined;
+    this.lastRenderedFilePath = nextPath;
+    this.lastRenderedPlatform = platform;
+
     this.context = undefined;
     this.previewRoot = undefined;
 
@@ -86,7 +117,6 @@ export class NoteRelayView extends ItemView {
     const previewPanel = shell.createDiv({ cls: "noterelay-preview-panel" });
     const previewHeader = previewPanel.createDiv({ cls: "noterelay-preview-header" });
     previewHeader.createSpan({ text: "文章预览：" });
-    const activeFile = this.app.workspace.getActiveFile();
     previewHeader.createSpan({ cls: "noterelay-file-name", text: activeFile?.basename ?? "未打开笔记" });
     const stage = previewPanel.createDiv({ cls: "noterelay-stage" });
 
@@ -119,6 +149,8 @@ export class NoteRelayView extends ItemView {
     stage.createDiv({ cls: "noterelay-loading", text: "正在生成预览…" });
     void this.app.vault.read(activeFile).then((source) => {
       if (version !== this.renderVersion || this.app.workspace.getActiveFile() !== activeFile) return;
+      const focusImageKey = this.rednoteFocusImageKey;
+      this.rednoteFocusImageKey = undefined;
       const note = parseNote(source, activeFile.basename);
       const context: RenderContext = {
         note,
@@ -126,7 +158,7 @@ export class NoteRelayView extends ItemView {
         theme: resolveTheme(effectiveSettings, platform),
         settings: effectiveSettings,
         notePath: activeFile.path,
-        rednoteFocusImageKey: this.rednoteFocusImageKey,
+        rednoteFocusImageKey: focusImageKey,
         onRednoteImageWidthChange: async (imageKey, width) => {
           const noteOverrides = this.plugin.settings.rednoteImageWidths[activeFile.path] ?? {};
           if (width === undefined) delete noteOverrides[imageKey];
@@ -158,7 +190,7 @@ export class NoteRelayView extends ItemView {
           try { decoded = decodeURIComponent(decoded); } catch { /* Use the source as written. */ }
           if (/^https?:\/\//i.test(decoded)) {
             const response = await requestUrl({ url: decoded, method: "GET" });
-            const contentType = response.headers["content-type"]?.split(";", 1)[0] || imageMimeType(new URL(decoded).pathname.split(".").pop() || "");
+            const contentType = response.headers["content-type"]?.split(";", 1)[0] || imageMimeTypeFromUrl(decoded);
             return `data:${contentType};base64,${arrayBufferToBase64(response.arrayBuffer)}`;
           }
           const imageFile = this.app.metadataCache.getFirstLinkpathDest(decoded, activeFile.path);
@@ -170,6 +202,14 @@ export class NoteRelayView extends ItemView {
       const root = ADAPTERS[platform].render(context);
       stage.empty();
       stage.appendChild(root);
+      if (savedScrollTop > 0) stage.scrollTop = savedScrollTop;
+      if (platform === "rednote" && savedRednotePage !== undefined && savedRednotePage > 0) {
+        restoreRednotePage(root, savedRednotePage);
+        root.addEventListener("noterelay-rednote-layout", () => {
+          restoreRednotePage(root, savedRednotePage);
+          if (savedScrollTop > 0) stage.scrollTop = savedScrollTop;
+        }, { once: true });
+      }
       this.context = context;
       this.previewRoot = root;
       copyButton.disabled = false;
@@ -198,6 +238,7 @@ export class NoteRelayView extends ItemView {
       button.createSpan({ cls: "noterelay-platform-label", text: PLATFORM_LABELS[platform] });
       button.addEventListener("click", () => {
         if (this.platform === platform) return;
+        this.rednoteFocusImageKey = undefined;
         this.platform = platform;
         this.render();
       });
@@ -231,7 +272,6 @@ export class NoteRelayView extends ItemView {
     select.addEventListener("change", () => void (async () => {
       this.plugin.settings.activeAccountIds[platform] = select.value;
       await this.plugin.saveSettings();
-      this.render();
     })());
   }
 
@@ -242,10 +282,12 @@ export class NoteRelayView extends ItemView {
     for (const theme of listThemes(settings, platform)) select.createEl("option", { value: theme.id, text: theme.name });
     select.value = resolveTheme(settings, platform).id;
     select.addEventListener("change", () => void (async () => {
-      this.plugin.settings.activeThemeIds[platform] = select.value;
-      rememberAccountPreferences(this.plugin.settings, account, { themeId: select.value });
+      if (account && platform === "wechat") {
+        rememberAccountPreferences(this.plugin.settings, account, { themeId: select.value });
+      } else {
+        this.plugin.settings.activeThemeIds[platform] = select.value;
+      }
       await this.plugin.saveSettings();
-      this.render();
     })());
   }
 
@@ -372,17 +414,19 @@ export class NoteRelayView extends ItemView {
 
   private async copyCurrent(button: HTMLButtonElement): Promise<void> {
     if (!this.context || !this.previewRoot) return;
-    button.disabled = true;
     const originalLabel = button.textContent;
+    button.disabled = true;
+    button.setAttr("aria-busy", "true");
     button.textContent = "正在复制…";
     try {
       new Notice(await ADAPTERS[this.platform].copy(this.context, this.previewRoot));
       button.textContent = "复制成功";
-      window.setTimeout(() => { button.textContent = originalLabel; }, 1200);
+      window.setTimeout(() => { if (button.isConnected) button.textContent = originalLabel; }, 1200);
     } catch (error) {
       button.textContent = originalLabel;
       new Notice(`复制失败：${error instanceof Error ? error.message : String(error)}`);
     } finally {
+      button.removeAttribute("aria-busy");
       button.disabled = false;
     }
   }
@@ -401,5 +445,30 @@ export class NoteRelayView extends ItemView {
       button.textContent = originalLabel;
       button.disabled = false;
     }
+  }
+}
+
+function restoreRednotePage(root: HTMLElement, targetIndex: number): void {
+  const cards = Array.from(root.querySelectorAll<HTMLElement>(".noterelay-rednote-card"));
+  if (!cards.length) return;
+  const active = Math.max(0, Math.min(cards.length - 1, targetIndex));
+  root.dataset.activeIndex = String(active);
+  cards.forEach((card, index) => card.toggleClass("is-active", index === active));
+  const nav = root.querySelector<HTMLElement>(".noterelay-card-nav");
+  const label = nav?.querySelector("span");
+  if (label) label.textContent = `${active + 1} / ${cards.length}`;
+  const prev = nav?.querySelector<HTMLButtonElement>("button[data-direction=prev]");
+  const next = nav?.querySelector<HTMLButtonElement>("button[data-direction=next]");
+  if (prev) prev.disabled = active <= 0;
+  if (next) next.disabled = active >= cards.length - 1;
+}
+
+function imageMimeTypeFromUrl(url: string): string {
+  try {
+    const ext = new URL(url).pathname.split(".").pop() || "";
+    const detected = imageMimeType(ext);
+    return detected === "application/octet-stream" ? "image/png" : detected;
+  } catch {
+    return "image/png";
   }
 }

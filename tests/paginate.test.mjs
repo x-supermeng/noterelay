@@ -8,7 +8,13 @@ test("project keeps platform implementation separated", async () => {
 });
 
 test("plugin contains no automatic publishing endpoint", async () => {
-  const files = ["../src/main.ts", "../src/platforms/wechat/adapter.ts", "../src/platforms/rednote/adapter.ts", "../src/platforms/x/adapter.ts"];
+  const files = [
+    "../src/main.ts",
+    "../src/platforms/wechat/adapter.ts",
+    "../src/platforms/toutiao/adapter.ts",
+    "../src/platforms/rednote/adapter.ts",
+    "../src/platforms/x/adapter.ts"
+  ];
   const source = (await Promise.all(files.map((file) => readFile(new URL(file, import.meta.url), "utf8")))).join("\n");
   assert.doesNotMatch(source, /api\.weixin|x\.com\/i\/api|publish\s*\(/i);
 });

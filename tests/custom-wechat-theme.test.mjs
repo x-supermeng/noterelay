@@ -1,13 +1,23 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import test from "node:test";
+import test, { after } from "node:test";
 import * as esbuild from "esbuild";
 
+const tempDirs = [];
+
+after(async () => {
+  await Promise.all(tempDirs.map((dir) => rm(dir, { recursive: true, force: true })));
+});
+
 async function importBundled(entry, name) {
-  const outfile = `.tmp/${name}.mjs`;
+  const dir = await mkdtemp(join(tmpdir(), "noterelay-test-"));
+  tempDirs.push(dir);
+  const outfile = join(dir, `${name}.mjs`);
   await esbuild.build({ entryPoints: [entry], outfile, bundle: true, platform: "node", format: "esm", logLevel: "silent" });
-  return import(`${pathToFileURL(`${process.cwd()}/${outfile}`).href}?test=${Date.now()}`);
+  return import(`${pathToFileURL(outfile).href}?test=${Date.now()}`);
 }
 
 test("custom WeChat theme prompt includes an annotated template and requires pure JSON output", async () => {
@@ -68,23 +78,34 @@ test("custom WeChat themes are registered in the theme service and passed to the
   assert.match(styles, /flex-wrap: wrap/);
 });
 
-test("custom WeChat typography and palette reach the generated inline HTML", async () => {
+test("custom WeChat typography and palette reach paragraphs, lists and footer without altering prose hex codes", async () => {
   const [renderer, custom] = await Promise.all([
     importBundled("src/platforms/wechat/wenote/wechatRenderer.ts", "noterelay-custom-theme-renderer"),
     importBundled("src/platforms/wechat/customTheme.ts", "noterelay-custom-theme-renderer-config")
   ]);
-  const themeInfo = custom.customWechatThemeInfo(custom.CUSTOM_WECHAT_THEME_EXAMPLE);
-  const rendered = renderer.renderWechatHtml("# 标题\n\n## 小节\n\n正文 ++重点++\n\n> 引言\n\n```js\nconst a = 1\n```", {
+  const customConfig = {
+    ...custom.CUSTOM_WECHAT_THEME_EXAMPLE,
+    colors: {
+      ...custom.CUSTOM_WECHAT_THEME_EXAMPLE.colors,
+      accent: "#27272A",
+      title: "#172554"
+    },
+    typography: { fontPreset: "system", baseFontSize: 18, lineHeight: 2.2 }
+  };
+  const themeInfo = custom.customWechatThemeInfo(customConfig);
+  const rendered = renderer.renderWechatHtml("# 标题\n\n## 小节\n\n正文 ++重点++ 包含色号 #52525B 和 #27272A。\n\n- 列表项\n\n> 引言\n\n```js\nconst a = 1\n```", {
     defaultTheme: "graphite-minimal",
     themeOverride: "graphite-minimal",
     themeInfoOverride: themeInfo,
-    bodyFontSize: 15,
-    bodyLineHeight: 1.85
+    bodyFontSize: 18,
+    bodyLineHeight: 2.2
   });
-  assert.match(rendered.html, /font-size:15px/);
-  assert.match(rendered.html, /line-height:1\.85/);
+  assert.match(rendered.html, /data-wenote-block="paragraph" style="[^"]*font-size:18px;line-height:2\.2/);
+  assert.match(rendered.html, /data-wenote-block="list-item"[\s\S]*font-size:18px;[^"]*line-height:2\.2/);
   assert.match(rendered.html, /#172554/);
   assert.match(rendered.html, /#0F172A/);
+  assert.match(rendered.html, /#52525B/);
+  assert.match(rendered.html, /#27272A/);
   assert.match(rendered.html, /border-radius:16px/);
   assert.match(rendered.html, /THANKS FOR READING/);
 });

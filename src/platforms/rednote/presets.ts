@@ -31,6 +31,7 @@ export const REDNOTE_BACKGROUNDS = [
   { id: "warm-sun", name: "内置背景 6 · 暖阳渐变", image: svgBackground("#fff0cf", "#dc9f55", "sun") }
 ] as const;
 
+export const REDNOTE_PREVIEW_WIDTH = 450;
 export const REDNOTE_IMAGE_SIZE = { id: "1242x1660", name: "3:4 高清（1242×1660）", width: 1242, height: 1660 } as const;
 
 function svgBackground(background: string, accent: string, pattern: string): string {

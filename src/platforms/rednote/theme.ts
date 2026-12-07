@@ -17,7 +17,9 @@ export function migrateRednoteTypography(settings: PluginSettings): void {
     if (appearance.rednoteFontSize === 16) appearance.rednoteFontSize = 0;
   };
   migrate(settings);
-  Object.values(settings.accountPreferences ?? {}).forEach(migrate);
+  for (const preferences of Object.values(settings.accountPreferences ?? {})) {
+    if (preferences && typeof preferences === "object") migrate(preferences);
+  }
 }
 
 export function parseCustomRednoteTheme(value: unknown): CustomRednoteTheme | undefined {

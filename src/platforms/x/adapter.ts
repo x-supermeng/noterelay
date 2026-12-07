@@ -3,10 +3,11 @@ import { replaceAccountVariables } from "../../core/accountVariables";
 import { copyRichHtml } from "../../core/clipboard";
 import { createSanitizedHost, setSanitizedHtml } from "../../core/dom";
 import { escapeHtml } from "../../core/html";
+import { transformOutsideCode } from "../../core/markdown";
 import type { RenderContext } from "../../types";
 import type { PlatformAdapter } from "../platform";
 
-interface XMediaItem {
+export interface XMediaItem {
   type: "图片" | "GIF" | "视频" | "X 帖子";
   label: string;
   source: string;
@@ -23,9 +24,12 @@ const defaultImageRenderer = markdown.renderer.rules.image ?? ((tokens, index, o
 markdown.renderer.rules.image = (tokens, index, options, env: { mode?: "preview" | "copy"; resolveImageSrc?: (src: string) => string }, self) => {
   const token = tokens[index];
   const raw = token.attrGet("src") ?? "";
+  let decoded = raw;
+  try { decoded = decodeURIComponent(raw); } catch { /* Keep the original URL. */ }
   const alt = token.content || "文章图片";
   if (env.mode === "copy") {
-    return `<p class="noterelay-x-media-marker"><em>[请在 X 编辑器此处插入图片：${escapeHtml(alt)}；来源：${escapeHtml(raw)}]</em></p>`;
+    const kind = classifyEmbedKind(decoded);
+    return `<p class="noterelay-x-media-marker"><em>[请在 X 编辑器此处插入${kind}：${escapeHtml(alt)}；来源：${escapeHtml(decoded)}]</em></p>`;
   }
   token.attrSet("src", env.resolveImageSrc?.(raw) ?? raw);
   token.attrSet("loading", "eager");
@@ -84,35 +88,63 @@ export class XAdapter implements PlatformAdapter {
 }
 
 function buildXArticle(context: RenderContext, mode: "preview" | "copy"): XArticleResult {
-  const source = prepareMarkdown(replaceAccountVariables(context.note.markdown, context.account), context.note.title, context.settings.xIncludeTitle);
-  const media = collectMedia(source);
+  const extraVars = { 标题: context.note.title, 主题名: context.theme.name };
+  const source = prepareXMarkdown(
+    replaceAccountVariables(context.note.markdown, context.account, extraVars),
+    context.note.title,
+    context.settings.xIncludeTitle
+  );
+  const media = collectXMedia(source);
   let html = markdown.render(source, { mode, resolveImageSrc: context.resolveImageSrc });
   html = convertTablesToLists(html);
-  if (context.account?.signature.trim()) html += `<p class="noterelay-x-signature">${escapeHtml(context.account.signature.trim())}</p>`;
+  if (context.account?.signature.trim()) {
+    const signature = replaceAccountVariables(context.account.signature.trim(), context.account, extraVars);
+    html += `<p class="noterelay-x-signature">${escapeHtml(signature)}</p>`;
+  }
   html = applyCopySafeStructure(html);
   return { html, plainText: htmlToPlainText(html), media };
 }
 
-function prepareMarkdown(markdownSource: string, fallbackTitle: string, includeTitle: boolean): string {
-  const titlePattern = /^ {0,3}#(?!#)[ \t]+.+(?:\n|$)/;
-  const hasTitle = titlePattern.test(markdownSource);
-  if (!includeTitle) return markdownSource.replace(titlePattern, "").trim();
-  return hasTitle ? markdownSource.trim() : `# ${fallbackTitle}\n\n${markdownSource.trim()}`;
+export function prepareXMarkdown(markdownSource: string, fallbackTitle: string, includeTitle: boolean): string {
+  const trimmed = markdownSource.trim();
+  const titlePattern = /^ {0,3}#(?!#)[ \t]+.+(?:\n+|$)/;
+  const hasTitle = titlePattern.test(trimmed);
+  if (!includeTitle) return trimmed.replace(titlePattern, "").trim();
+  if (hasTitle) return trimmed;
+  return trimmed ? `# ${fallbackTitle}\n\n${trimmed}` : `# ${fallbackTitle}`;
 }
 
-function collectMedia(source: string): XMediaItem[] {
+export function collectXMedia(source: string): XMediaItem[] {
+  const nonCodeSegments: string[] = [];
+  transformOutsideCode(source, (segment) => {
+    nonCodeSegments.push(segment);
+    return segment;
+  });
+  const searchable = nonCodeSegments.join("\n");
   const items: XMediaItem[] = [];
-  for (const match of source.matchAll(/!\[([^\]]*)\]\((?:<)?([^\s)>]+)(?:>)?(?:\s+["'][^"']*["'])?\)/g)) {
-    const path = match[2] ?? "";
-    items.push({ type: /\.gif(?:$|[?#])/i.test(path) ? "GIF" : "图片", label: match[1] || "未命名图片", source: path });
+  for (const match of searchable.matchAll(/!\[([^\]]*)\]\((?:<([^>\n]+)>|([^\s)]+))(?:\s+["'][^"']*["'])?\)/g)) {
+    const rawPath = match[2] ?? match[3] ?? "";
+    let decoded = rawPath;
+    try { decoded = decodeURIComponent(rawPath); } catch { /* Keep the original path. */ }
+    const type = classifyEmbedKind(decoded);
+    items.push({ type, label: match[1] || (type === "视频" ? "视频" : "未命名图片"), source: decoded });
   }
-  for (const match of source.matchAll(/https?:\/\/(?:www\.)?(?:x\.com|twitter\.com)\/[^\s)]+\/status\/\d+/gi)) {
+  for (const match of searchable.matchAll(/https?:\/\/(?:www\.)?(?:x\.com|twitter\.com)\/[^\s)]+\/status\/\d+/gi)) {
     items.push({ type: "X 帖子", label: "嵌入帖子", source: match[0] });
   }
-  for (const match of source.matchAll(/(?:^|\s)(\S+\.(?:mp4|mov|webm))(?:\s|$)/gim)) {
+  for (const match of searchable.matchAll(/https?:\/\/[^\s<>()]+?\.(?:mp4|mov|webm)(?:[?#][^\s<>()]*)?/gi)) {
+    items.push({ type: "视频", label: "视频", source: match[0] });
+  }
+  for (const match of searchable.matchAll(/(?:^|\s)([^\s<>():：]+\.(?:mp4|mov|webm)(?:[?#][^\s)]*)?)(?=\s|$)/gim)) {
     items.push({ type: "视频", label: "视频", source: match[1] ?? "" });
   }
   return uniqueMedia(items);
+}
+
+function classifyEmbedKind(path: string): "图片" | "GIF" | "视频" {
+  if (/\.(?:mp4|mov|webm)(?:$|[?#])/i.test(path)) return "视频";
+  if (/\.gif(?:$|[?#])/i.test(path)) return "GIF";
+  return "图片";
 }
 
 function uniqueMedia(items: XMediaItem[]): XMediaItem[] {
@@ -162,6 +194,7 @@ function applyCopySafeStructure(html: string): string {
 
 function htmlToPlainText(html: string): string {
   const host = createSanitizedHost(html);
-  host.querySelectorAll("h1,h2,h3,p,blockquote,li,figure").forEach((node) => node.append("\n"));
+  host.querySelectorAll("br").forEach((br) => br.replaceWith("\n"));
+  host.querySelectorAll("h1,h2,h3,h4,h5,h6,p,blockquote,li,pre,figure").forEach((node) => node.append("\n"));
   return (host.textContent ?? "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }

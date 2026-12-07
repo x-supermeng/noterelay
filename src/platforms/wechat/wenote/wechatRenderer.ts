@@ -1,3 +1,4 @@
+import MarkdownIt from "markdown-it";
 import { parseMarkdown } from "./markdownParser";
 import { getThemeInfo, isBuiltInTheme, type ThemeInfo } from "./themeCss";
 import type { BuiltInTheme, Frontmatter, ParsedBlock, RenderOptions, RenderResult, WeChatLayoutSettings } from "./types";
@@ -6,15 +7,7 @@ export const DEFAULT_SETTINGS: WeChatLayoutSettings = {
   defaultTheme: "moyu-green",
   accentColor: "#059669",
   contentWidth: 695,
-  showCopyWarnings: true,
-  customCss: "",
-  useCustomCss: false,
-  safeMode: true,
   lastPreviewTheme: "moyu-green",
-  customCssPresets: [
-    { id: "default", name: "默认样式", css: "" }
-  ],
-  activeCssPresetId: "default",
   authorName: "",
   authorBio: "热衷于分享 AI 观察与干货",
   footerCta: "如果你觉得今天这篇有收获，欢迎**点赞、在看、转发**三连，我们下篇见。",
@@ -34,12 +27,28 @@ interface RenderContext {
   variables: Record<string, string>;
 }
 
+type MdInlineToken = {
+  type: string;
+  tag: string;
+  nesting: number;
+  content: string;
+  attrs: [string, string][] | null;
+  children: MdInlineToken[] | null;
+  attrGet?: (name: string) => string | null;
+};
+
+const inlineMd = new MarkdownIt({
+  html: false,
+  linkify: true,
+  typographer: false,
+  breaks: false
+});
+
 export function renderWechatHtml(markdown: string, options: Partial<RenderOptions> = {}): RenderResult {
-  const settings: RenderOptions = { ...DEFAULT_SETTINGS, ...options };
+  const settings: RenderOptions = { ...DEFAULT_SETTINGS, ...options, safeMode: options.safeMode ?? true };
   const parsed = parseMarkdown(markdown);
   const theme = resolveTheme(parsed.frontmatter, settings);
-  const baseThemeInfo = getThemeInfo(theme);
-  const themeInfo = settings.themeInfoOverride ?? baseThemeInfo;
+  const themeInfo = settings.themeInfoOverride ?? getThemeInfo(theme);
   const warnings: string[] = [];
   const context: RenderContext = { settings, frontmatter: parsed.frontmatter, theme, themeInfo, warnings, sectionIndex: 0, hasHero: false, variables: {} };
   context.variables = buildArticleVariables(context);
@@ -51,12 +60,21 @@ export function renderWechatHtml(markdown: string, options: Partial<RenderOption
   const firstContentBlock = blocks.find((block) => !(block.type === "heading" && block.level === 1));
   const startsWithQuote = firstContentBlock?.type === "quote";
   const coverTheme = ["magazine", "ticket", "olive"].includes(themeInfo.layout);
+  const hasHeaderRendered = Boolean(articleTitle && !explicitHero && (coverTheme || !startsWithQuote));
 
-  if (articleTitle && !explicitHero && (coverTheme || !startsWithQuote)) {
+  if (hasHeaderRendered && articleTitle) {
     parts.push(renderArticleHeader(articleTitle, parsed.frontmatter.subtitle, parsed.frontmatter.kicker, context));
   }
 
+  const headerConsumedH1 = hasHeaderRendered && firstHeading && (
+    !parsed.frontmatter.title ||
+    firstHeading.text.trim() === parsed.frontmatter.title.trim()
+  )
+    ? firstHeading
+    : undefined;
+
   blocks.forEach((block) => {
+    if (block === headerConsumedH1) return;
     parts.push(renderBlock(block, context));
   });
 
@@ -65,20 +83,8 @@ export function renderWechatHtml(markdown: string, options: Partial<RenderOption
     parts.push(renderSignature(context));
   }
 
-  const shell = renderShell(parts.filter(Boolean).join("\n"), settings.contentWidth, context);
-  const html = settings.themeInfoOverride ? replaceLegacyPalette(shell, baseThemeInfo, themeInfo) : shell;
+  const html = renderShell(parts.filter(Boolean).join("\n"), settings.contentWidth, context);
   return { html, plainText: toPlainText(parsed.blocks, parsed.frontmatter, context), warnings };
-}
-
-function replaceLegacyPalette(html: string, base: ThemeInfo, custom: ThemeInfo): string {
-  const replacements: Array<[string, string]> = [
-    [base.accent, custom.accent], [base.light, custom.light], [base.border, custom.border], [base.title, custom.title],
-    [base.text, custom.text], [base.muted, custom.muted], [base.highlight, custom.highlight], [base.deep, custom.deep],
-    [base.codeBg, custom.codeBg], [base.signatureBg, custom.signatureBg]
-  ];
-  return replacements
-    .filter(([from]) => from.toLowerCase() !== "#ffffff")
-    .reduce((result, [from, to]) => result.replace(new RegExp(from, "gi"), to), html);
 }
 
 function resolveTheme(frontmatter: Frontmatter, settings: RenderOptions): BuiltInTheme {
@@ -94,11 +100,8 @@ function resolveTheme(frontmatter: Frontmatter, settings: RenderOptions): BuiltI
 function renderBlock(block: ParsedBlock, context: RenderContext): string {
   switch (block.type) {
     case "heading":
-      if (block.level === 1) {
-        return "";
-      }
+      if (block.level === 1) return renderMajorHeading(block.text, context);
       if (block.level === 2) return renderSectionHeading(block.text, context);
-      if (block.level === 3) return renderMinorHeading(block.text, context);
       return renderMinorHeading(block.text, context);
     case "paragraph":
       return renderParagraph(block.text, context);
@@ -149,8 +152,8 @@ function renderCallout(block: Extract<ParsedBlock, { type: "callout" }>, context
 
 function renderShell(content: string, width: number, context: RenderContext): string {
   const theme = context.themeInfo;
-  const fontSize = Math.max(14, Math.min(18, context.settings.bodyFontSize ?? 15));
-  const lineHeight = Math.max(1.5, Math.min(2.2, context.settings.bodyLineHeight ?? 1.8));
+  const fontSize = clampFontSize(context.settings.bodyFontSize) ?? 15;
+  const lineHeight = clampLineHeight(context.settings.bodyLineHeight) ?? 1.8;
   return `<section data-wenote-block="shell" data-wenote-kind="${escapeAttr(context.theme)}" style="max-width:${numberAttr(theme.maxWidth || width)}px;margin:0 auto;background:#FFFFFF;font-family:${escapeAttr(theme.fontFamily)};font-size:${fontSize}px;color:${escapeAttr(theme.text)};line-height:${lineHeight};letter-spacing:0.3px;overflow-x:hidden;">
 ${content}
 </section>`;
@@ -165,34 +168,36 @@ function renderArticleHeader(title: string, subtitle: string | undefined, kicker
     const column = kicker || variableOrPlaceholder(context, "栏目名");
     const date = variableOrPlaceholder(context, "日期");
     const summary = subtitle || variableOrPlaceholder(context, "副标题");
-    return `<section data-wenote-block="hero" data-wenote-kind="magazine" style="margin:0 0 32px;background:#FFFFFF;border:1.5px solid rgba(5,150,105,.15);border-radius:20px;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,.06);width:100%;box-sizing:border-box;">
+    const accentBorder = hexToRgba(theme.accent, 0.15);
+    const accentLine = hexToRgba(theme.accent, 0.12);
+    return `<section data-wenote-block="hero" data-wenote-kind="magazine" style="margin:0 0 32px;background:#FFFFFF;border:1.5px solid ${escapeAttr(accentBorder)};border-radius:20px;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,.06);width:100%;box-sizing:border-box;">
   <section style="padding:32px 28px 28px;">
-    <section style="display:flex;align-items:center;margin-bottom:28px;"><span style="width:6px;height:6px;background:#059669;border-radius:50%;margin-right:8px;">${leafBreak()}</span><span style="font-size:11px;font-weight:700;letter-spacing:3px;color:#059669;">${leaf(column)}</span><span style="flex:1;height:1px;background:linear-gradient(to right,rgba(5,150,105,.12),transparent);margin:0 8px;">${leafBreak()}</span><span style="font-size:10px;color:#D1D5DB;font-weight:600;">${leaf(date)}</span></section>
-    <p style="font-size:15px;color:#D1D5DB;margin:0 0 6px;text-decoration:line-through;letter-spacing:.5px;">${leaf(summary)}</p>
-    <h1 style="font-size:26px;font-weight:900;color:#111827;margin:0;line-height:1.1;letter-spacing:-1.5px;">${leaf(replaceArticleVariables(title, context))}</h1>
-    <section style="width:48px;height:3px;background:linear-gradient(to right,#059669,#34D399);border-radius:2px;margin:16px 0 12px;">${leafBreak()}</section>
-    <p style="font-size:13px;color:#9CA3AF;margin:0;line-height:1.7;letter-spacing:.5px;">${leaf(variableOrPlaceholder(context, "关键词"))}</p>
+    <section style="display:flex;align-items:center;margin-bottom:28px;"><span style="width:6px;height:6px;background:${escapeAttr(theme.accent)};border-radius:50%;margin-right:8px;">${leafBreak()}</span><span style="font-size:11px;font-weight:700;letter-spacing:3px;color:${escapeAttr(theme.accent)};">${leaf(column)}</span><span style="flex:1;height:1px;background:linear-gradient(to right,${escapeAttr(accentLine)},transparent);margin:0 8px;">${leafBreak()}</span><span style="font-size:10px;color:${escapeAttr(theme.muted)};font-weight:600;">${leaf(date)}</span></section>
+    <p style="font-size:15px;color:${escapeAttr(theme.muted)};margin:0 0 6px;text-decoration:line-through;letter-spacing:.5px;">${leaf(summary)}</p>
+    <h1 style="font-size:26px;font-weight:900;color:${escapeAttr(theme.title)};margin:0;line-height:1.1;letter-spacing:-1.5px;">${leaf(replaceArticleVariables(title, context))}</h1>
+    <section style="width:48px;height:3px;background:linear-gradient(to right,${escapeAttr(theme.accent)},${escapeAttr(theme.border)});border-radius:2px;margin:16px 0 12px;">${leafBreak()}</section>
+    <p style="font-size:13px;color:${escapeAttr(theme.muted)};margin:0;line-height:1.7;letter-spacing:.5px;">${leaf(variableOrPlaceholder(context, "关键词"))}</p>
   </section>
-  <section style="background:linear-gradient(135deg,#059669,#10B981);padding:12px 28px;display:flex;align-items:center;justify-content:space-between;"><p style="font-size:12px;color:rgba(255,255,255,.9);margin:0;font-weight:600;">${leaf(author || variableOrPlaceholder(context, "账号名称"))}</p><span style="background:rgba(255,255,255,.2);padding:1px 7px;border-radius:3px;font-size:8px;color:#FFFFFF;font-weight:600;">${leaf(variableOrPlaceholder(context, "标签"))}</span></section>
+  <section style="background:linear-gradient(135deg,${escapeAttr(theme.accent)},${escapeAttr(theme.deep)});padding:12px 28px;display:flex;align-items:center;justify-content:space-between;"><p style="font-size:12px;color:rgba(255,255,255,.9);margin:0;font-weight:600;">${leaf(author || variableOrPlaceholder(context, "账号名称"))}</p><span style="background:rgba(255,255,255,.2);padding:1px 7px;border-radius:3px;font-size:8px;color:#FFFFFF;font-weight:600;">${leaf(variableOrPlaceholder(context, "标签"))}</span></section>
 </section>`;
   }
   if (theme.layout === "ticket") {
     const issue = variableOrPlaceholder(context, "票号");
     const summary = subtitle || variableOrPlaceholder(context, "副标题");
-    return `<section data-wenote-block="hero" data-wenote-kind="ticket" style="background:#FFFEF8;border:2px solid #1A1A1A;box-shadow:4px 4px 0 #1A1A1A;margin:0 4px 32px;box-sizing:border-box;overflow:hidden;">
-  <section style="background:#059669;padding:12px 20px;display:flex;justify-content:space-between;align-items:center;"><span style="color:#FFFEF8;font-size:11px;letter-spacing:4px;font-weight:600;">${leaf(kicker || "AGENT ERA NOTE")}</span><span style="color:#FFFEF8;font-size:11px;letter-spacing:2px;">${leaf("★★★★★")}</span></section>
-  <section style="display:flex;"><section style="flex:1;padding:24px 20px;border-right:2px dashed #A7F3D0;min-width:0;"><h1 style="font-size:24px;font-weight:900;color:#1A1A1A;letter-spacing:.5px;margin:0 0 5px;line-height:1.2;">${leaf(replaceArticleVariables(title, context))}</h1><p style="font-size:14px;color:#666;letter-spacing:1px;margin:0 0 20px;">${inlineMarkdown(summary, context)}</p><section style="border-top:1px dashed #A7F3D0;margin-bottom:16px;">${leafBreak()}</section><p style="font-size:15px;color:#1A1A1A;font-weight:700;margin:0 0 3px;">${leaf(author || variableOrPlaceholder(context, "账号名称"))}</p><p style="font-size:12px;color:#888;margin:0;">${leaf(context.settings.authorBio || variableOrPlaceholder(context, "账号介绍"))}</p></section><section style="width:48px;padding:14px 4px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;background:#F0FDF4;box-sizing:border-box;"><section style="text-align:center;"><p style="font-size:7px;color:#999;margin:0;">${leaf("NO.")}</p><p style="font-size:15px;font-weight:900;color:#059669;margin:0;">${leaf(issue)}</p></section><p style="font-size:9px;color:#888;letter-spacing:1px;margin:16px 0;">${leaf(variableOrPlaceholder(context, "票据分类"))}</p><section style="text-align:center;"><p style="font-size:7px;color:#999;margin:0;">${leaf("GRADE")}</p><p style="font-size:14px;font-weight:900;color:#059669;margin:0;">${leaf(variableOrPlaceholder(context, "评级"))}</p></section></section></section>
-  <section style="display:flex;align-items:center;padding:0 8px;"><span style="flex:1;border-top:2px dashed #A7F3D0;">${leafBreak()}</span><span style="padding:0 8px;font-size:10px;color:#A7F3D0;">${leaf("✂")}</span><span style="flex:1;border-top:2px dashed #A7F3D0;">${leafBreak()}</span></section>
-  <section style="padding:10px 20px;display:flex;justify-content:space-between;"><span style="font-size:10px;color:#999;letter-spacing:1px;">${leaf("VALID FOR ONE READ")}</span><span style="font-size:10px;color:#999;letter-spacing:1px;">${leaf("ADMIT ONE 🎫")}</span></section>
+    return `<section data-wenote-block="hero" data-wenote-kind="ticket" style="background:${escapeAttr(theme.signatureBg)};border:2px solid ${escapeAttr(theme.title)};box-shadow:4px 4px 0 ${escapeAttr(theme.title)};margin:0 4px 32px;box-sizing:border-box;overflow:hidden;">
+  <section style="background:${escapeAttr(theme.accent)};padding:12px 20px;display:flex;justify-content:space-between;align-items:center;"><span style="color:${escapeAttr(theme.signatureBg)};font-size:11px;letter-spacing:4px;font-weight:600;">${leaf(kicker || "AGENT ERA NOTE")}</span><span style="color:${escapeAttr(theme.signatureBg)};font-size:11px;letter-spacing:2px;">${leaf("★★★★★")}</span></section>
+  <section style="display:flex;"><section style="flex:1;padding:24px 20px;border-right:2px dashed ${escapeAttr(theme.border)};min-width:0;"><h1 style="font-size:24px;font-weight:900;color:${escapeAttr(theme.title)};letter-spacing:.5px;margin:0 0 5px;line-height:1.2;">${leaf(replaceArticleVariables(title, context))}</h1><p style="font-size:14px;color:${escapeAttr(theme.muted)};letter-spacing:1px;margin:0 0 20px;">${inlineMarkdown(summary, context)}</p><section style="border-top:1px dashed ${escapeAttr(theme.border)};margin-bottom:16px;">${leafBreak()}</section><p style="font-size:15px;color:${escapeAttr(theme.title)};font-weight:700;margin:0 0 3px;">${leaf(author || variableOrPlaceholder(context, "账号名称"))}</p><p style="font-size:12px;color:${escapeAttr(theme.muted)};margin:0;">${leaf(context.settings.authorBio || variableOrPlaceholder(context, "账号介绍"))}</p></section><section style="width:48px;padding:14px 4px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;background:${escapeAttr(theme.light)};box-sizing:border-box;"><section style="text-align:center;"><p style="font-size:7px;color:${escapeAttr(theme.muted)};margin:0;">${leaf("NO.")}</p><p style="font-size:15px;font-weight:900;color:${escapeAttr(theme.accent)};margin:0;">${leaf(issue)}</p></section><p style="font-size:9px;color:${escapeAttr(theme.muted)};letter-spacing:1px;margin:16px 0;">${leaf(variableOrPlaceholder(context, "票据分类"))}</p><section style="text-align:center;"><p style="font-size:7px;color:${escapeAttr(theme.muted)};margin:0;">${leaf("GRADE")}</p><p style="font-size:14px;font-weight:900;color:${escapeAttr(theme.accent)};margin:0;">${leaf(variableOrPlaceholder(context, "评级"))}</p></section></section></section>
+  <section style="display:flex;align-items:center;padding:0 8px;"><span style="flex:1;border-top:2px dashed ${escapeAttr(theme.border)};">${leafBreak()}</span><span style="padding:0 8px;font-size:10px;color:${escapeAttr(theme.border)};">${leaf("✂")}</span><span style="flex:1;border-top:2px dashed ${escapeAttr(theme.border)};">${leafBreak()}</span></section>
+  <section style="padding:10px 20px;display:flex;justify-content:space-between;"><span style="font-size:10px;color:${escapeAttr(theme.muted)};letter-spacing:1px;">${leaf("VALID FOR ONE READ")}</span><span style="font-size:10px;color:${escapeAttr(theme.muted)};letter-spacing:1px;">${leaf("ADMIT ONE 🎫")}</span></section>
 </section>`;
   }
   if (theme.layout === "olive") {
     const issue = variableOrPlaceholder(context, "期号");
     const summary = subtitle || variableOrPlaceholder(context, "副标题");
-    return `<section data-wenote-block="hero" data-wenote-kind="olive" style="background:#FDFDF8;border:1px solid #BFC1B7;border-radius:6px;overflow:hidden;margin:0 0 32px;box-sizing:border-box;">
-  <section style="padding:28px 24px 22px;"><section style="display:flex;align-items:center;margin-bottom:22px;"><span style="width:8px;height:8px;background:#1E1F23;border-radius:50%;margin-right:8px;">${leafBreak()}</span><span style="font-size:10px;font-weight:700;letter-spacing:3px;color:#65675E;">${leaf(kicker || "橄榄手记 · 编辑部观察")}</span><span style="flex:1;height:1px;background:#BFC1B7;margin:0 8px;">${leafBreak()}</span><span style="font-size:10px;color:#9EA096;font-weight:500;">${leaf(`ISSUE ${issue}`)}</span></section>
-  <section style="display:flex;align-items:stretch;"><section style="flex:1;min-width:0;margin-right:18px;"><h1 style="font-size:24px;font-weight:800;color:#23251D;margin:0 0 10px;line-height:1.15;letter-spacing:-.75px;">${leaf(replaceArticleVariables(title, context))}</h1><section style="display:flex;align-items:center;margin-bottom:12px;"><span style="width:22px;height:3px;background:#1E1F23;border-radius:2px;margin-right:4px;">${leafBreak()}</span><span style="width:8px;height:3px;background:#BFC1B7;border-radius:2px;">${leafBreak()}</span></section><p style="font-size:13px;color:#65675E;margin:0;line-height:1.7;">${inlineMarkdown(summary, context)}</p></section><section style="flex-shrink:0;width:96px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#EEEFE9;border:1px dashed #BFC1B7;border-radius:6px;padding:8px;box-sizing:border-box;"><span style="font-size:34px;color:#4D4F46;">${leaf("◉")}</span><span style="font-size:8px;font-weight:700;color:#9EA096;letter-spacing:1px;margin-top:4px;">${leaf("DOODLE")}</span></section></section></section>
-  <section style="background:#1E1F23;padding:11px 24px;display:flex;align-items:center;justify-content:space-between;"><p style="font-size:12px;color:rgba(255,255,255,.92);margin:0;font-weight:600;">${leaf(variableOrPlaceholder(context, "封面导语"))}</p><span style="background:#E5E7E0;color:#23251D;padding:3px 8px;border-radius:4px;font-size:8px;font-weight:700;">${leaf(variableOrPlaceholder(context, "标签"))}</span></section>
+    return `<section data-wenote-block="hero" data-wenote-kind="olive" style="background:${escapeAttr(theme.signatureBg)};border:1px solid ${escapeAttr(theme.border)};border-radius:6px;overflow:hidden;margin:0 0 32px;box-sizing:border-box;">
+  <section style="padding:28px 24px 22px;"><section style="display:flex;align-items:center;margin-bottom:22px;"><span style="width:8px;height:8px;background:${escapeAttr(theme.deep)};border-radius:50%;margin-right:8px;">${leafBreak()}</span><span style="font-size:10px;font-weight:700;letter-spacing:3px;color:${escapeAttr(theme.text)};">${leaf(kicker || "橄榄手记 · 编辑部观察")}</span><span style="flex:1;height:1px;background:${escapeAttr(theme.border)};margin:0 8px;">${leafBreak()}</span><span style="font-size:10px;color:${escapeAttr(theme.muted)};font-weight:500;">${leaf(`ISSUE ${issue}`)}</span></section>
+  <section style="display:flex;align-items:stretch;"><section style="flex:1;min-width:0;margin-right:18px;"><h1 style="font-size:24px;font-weight:800;color:${escapeAttr(theme.title)};margin:0 0 10px;line-height:1.15;letter-spacing:-.75px;">${leaf(replaceArticleVariables(title, context))}</h1><section style="display:flex;align-items:center;margin-bottom:12px;"><span style="width:22px;height:3px;background:${escapeAttr(theme.deep)};border-radius:2px;margin-right:4px;">${leafBreak()}</span><span style="width:8px;height:3px;background:${escapeAttr(theme.border)};border-radius:2px;">${leafBreak()}</span></section><p style="font-size:13px;color:${escapeAttr(theme.text)};margin:0;line-height:1.7;">${inlineMarkdown(summary, context)}</p></section><section style="flex-shrink:0;width:96px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:${escapeAttr(theme.light)};border:1px dashed ${escapeAttr(theme.border)};border-radius:6px;padding:8px;box-sizing:border-box;"><span style="font-size:34px;color:${escapeAttr(theme.text)};">${leaf("◉")}</span><span style="font-size:8px;font-weight:700;color:${escapeAttr(theme.muted)};letter-spacing:1px;margin-top:4px;">${leaf("DOODLE")}</span></section></section></section>
+  <section style="background:${escapeAttr(theme.deep)};padding:11px 24px;display:flex;align-items:center;justify-content:space-between;"><p style="font-size:12px;color:rgba(255,255,255,.92);margin:0;font-weight:600;">${leaf(variableOrPlaceholder(context, "封面导语"))}</p><span style="background:${escapeAttr(theme.light)};color:${escapeAttr(theme.title)};padding:3px 8px;border-radius:4px;font-size:8px;font-weight:700;">${leaf(variableOrPlaceholder(context, "标签"))}</span></section>
 </section>`;
   }
   if (theme.layout === "zen") {
@@ -205,7 +210,7 @@ function renderArticleHeader(title: string, subtitle: string | undefined, kicker
   if (theme.layout === "red-editorial") {
     return `<section data-wenote-block="hero" data-wenote-kind="red-editorial" style="margin:0 10px 38px;padding:26px 22px 24px;background:#FFFFFF;border-left:6px solid ${escapeAttr(theme.accent)};border-top:1px solid ${escapeAttr(theme.border)};border-bottom:1px solid ${escapeAttr(theme.border)};box-sizing:border-box;">
   <p style="margin:0 0 12px;font-size:11px;color:${escapeAttr(theme.accent)};font-weight:900;letter-spacing:2px;">${leaf(kicker || label)}</p>
-  <h1 style="margin:0;font-size:29px;line-height:1.3;color:#1C1917;font-weight:950;">${leaf(replaceArticleVariables(title, context))}</h1>
+  <h1 style="margin:0;font-size:29px;line-height:1.3;color:${escapeAttr(theme.title)};font-weight:950;">${leaf(replaceArticleVariables(title, context))}</h1>
   ${subtitle ? `<p style="margin:16px 0 0;font-size:15px;line-height:1.8;color:${escapeAttr(theme.text)};">${inlineMarkdown(subtitle, context)}</p>` : ""}
   ${author ? `<p style="margin:18px 0 0;color:${escapeAttr(theme.muted)};font-size:12px;">${leaf(`—— ${author}`)}</p>` : ""}
 </section>`;
@@ -232,7 +237,7 @@ function renderHero(title: string, subtitle: string | undefined, kicker: string 
   const label = kicker || theme.label;
   return `<section data-wenote-block="hero" data-wenote-kind="${escapeAttr(context.theme)}" style="margin:0 0 26px;padding:34px 22px 30px;background:${escapeAttr(theme.light)};border:1px solid ${escapeAttr(theme.border)};border-radius:0 0 24px 24px;box-sizing:border-box;text-align:center;">
   <p style="margin:0 0 12px;font-size:12px;line-height:1.4;color:${escapeAttr(theme.accent)};font-weight:800;letter-spacing:2px;">${leaf(label)}</p>
-  <h1 style="margin:0 auto;max-width:620px;font-size:32px;line-height:1.25;color:${escapeAttr(theme.title)};font-weight:900;letter-spacing:-.4px;">${leaf(title)}</h1>
+  <h1 style="margin:0 auto;max-width:620px;font-size:32px;line-height:1.25;color:${escapeAttr(theme.title)};font-weight:900;letter-spacing:-.4px;">${leaf(replaceArticleVariables(title, context))}</h1>
   ${subtitle ? `<p style="margin:16px auto 0;max-width:560px;font-size:16px;line-height:1.8;color:${escapeAttr(theme.muted)};font-weight:600;">${inlineMarkdown(subtitle, context)}</p>` : ""}
 </section>`;
 }
@@ -255,6 +260,12 @@ function renderLeadQuote(text: string, context: RenderContext): string {
 </section>`;
 }
 
+function renderMajorHeading(text: string, context: RenderContext): string {
+  const theme = context.themeInfo;
+  const margin = theme.layout === "zen" ? "26px 22px 20px" : "24px 10px 18px";
+  return `<h1 data-wenote-block="heading" style="margin:${margin};font-size:22px;line-height:1.4;color:${escapeAttr(theme.title)};font-weight:800;letter-spacing:-0.2px;border-bottom:2px solid ${escapeAttr(theme.border)};padding-bottom:10px;">${inlineMarkdown(text, context)}</h1>`;
+}
+
 function renderSectionHeading(text: string, context: RenderContext): string {
   context.sectionIndex += 1;
   const theme = context.themeInfo;
@@ -267,7 +278,7 @@ function renderSectionHeading(text: string, context: RenderContext): string {
   }
   if (theme.layout === "red-editorial") {
     return `<section data-wenote-block="section" data-wenote-kind="red-editorial" style="margin:${marginTop}px 10px 30px;padding:0;">
-  <section style="display:flex;align-items:center;margin-bottom:12px;"><span style="display:inline-block;background:${escapeAttr(theme.accent)};color:#FFFFFF;font-size:13px;font-weight:900;padding:3px 10px;margin-right:12px;">${leaf(number)}</span><h3 style="font-size:21px;color:#1C1917;font-weight:900;margin:0;line-height:1.4;">${inlineMarkdown(text, context)}</h3></section><section style="height:2px;background:linear-gradient(to right,${escapeAttr(theme.accent)},#FECACA,transparent);">${leafBreak()}</section>
+  <section style="display:flex;align-items:center;margin-bottom:12px;"><span style="display:inline-block;background:${escapeAttr(theme.accent)};color:#FFFFFF;font-size:13px;font-weight:900;padding:3px 10px;margin-right:12px;">${leaf(number)}</span><h3 style="font-size:21px;color:${escapeAttr(theme.title)};font-weight:900;margin:0;line-height:1.4;">${inlineMarkdown(text, context)}</h3></section><section style="height:2px;background:linear-gradient(to right,${escapeAttr(theme.accent)},${escapeAttr(theme.border)},transparent);">${leafBreak()}</section>
 </section>`;
   }
   if (theme.layout === "zen") {
@@ -276,13 +287,13 @@ function renderSectionHeading(text: string, context: RenderContext): string {
 </section>`;
   }
   if (theme.layout === "ticket") {
-    return `<section data-wenote-block="section" data-wenote-kind="ticket" style="margin:${marginTop}px 12px 30px;padding:17px 18px;background:#FFFEF8;border:2px solid ${escapeAttr(theme.title)};box-shadow:5px 5px 0 ${escapeAttr(theme.border)};">
+    return `<section data-wenote-block="section" data-wenote-kind="ticket" style="margin:${marginTop}px 12px 30px;padding:17px 18px;background:${escapeAttr(theme.signatureBg)};border:2px solid ${escapeAttr(theme.title)};box-shadow:5px 5px 0 ${escapeAttr(theme.border)};">
   <p style="margin:0 0 7px;font-size:12px;color:${escapeAttr(theme.accent)};font-weight:900;letter-spacing:2px;">${leaf(number)}</p><h3 style="font-size:20px;color:${escapeAttr(theme.title)};font-weight:950;margin:0;line-height:1.4;">${inlineMarkdown(text, context)}</h3>
 </section>`;
   }
   if (theme.layout === "olive") {
     return `<section data-wenote-block="section" data-wenote-kind="olive" style="margin:${marginTop}px 10px 30px;padding:0 2px 14px;border-bottom:1px solid ${escapeAttr(theme.border)};">
-  <section style="display:flex;align-items:center;margin-bottom:7px;"><span style="font-size:28px;color:${escapeAttr(theme.accent)};font-weight:900;margin-right:10px;">${leaf(number)}</span><span style="width:28px;height:2px;background:#ED7B2F;">${leafBreak()}</span></section><h3 style="font-size:20px;font-weight:800;color:${escapeAttr(theme.title)};margin:0;line-height:1.4;">${inlineMarkdown(text, context)}</h3>
+  <section style="display:flex;align-items:center;margin-bottom:7px;"><span style="font-size:28px;color:${escapeAttr(theme.accent)};font-weight:900;margin-right:10px;">${leaf(number)}</span><span style="width:28px;height:2px;background:${escapeAttr(theme.accent)};">${leafBreak()}</span></section><h3 style="font-size:20px;font-weight:800;color:${escapeAttr(theme.title)};margin:0;line-height:1.4;">${inlineMarkdown(text, context)}</h3>
 </section>`;
   }
   return `<section data-wenote-block="section" data-wenote-kind="heading" style="margin-top:${marginTop}px;margin-bottom:32px;padding:0 10px;">
@@ -305,40 +316,70 @@ function renderMinorHeading(text: string, context: RenderContext): string {
 function renderParagraph(text: string, context: RenderContext): string {
   const theme = context.themeInfo;
   const content = context.settings.autoKeywordUnderline ? underlineKeywordIfPlain(text) : text;
-  const styles: Record<ThemeInfo["layout"], string> = {
-    magazine: "margin:0 20px 20px;font-size:14px;line-height:1.9;text-align:justify;letter-spacing:.2px;",
-    "red-editorial": "margin:0 10px 24px;font-size:15px;line-height:1.85;text-align:justify;letter-spacing:.25px;",
-    graphite: "margin:0 10px 26px;font-size:15px;line-height:1.9;text-align:justify;letter-spacing:.3px;",
-    zen: "margin:0 22px 28px;font-size:15px;line-height:2;text-align:justify;letter-spacing:.45px;",
-    ticket: "margin:0 20px 20px;font-size:14px;line-height:1.9;text-align:justify;letter-spacing:.15px;",
-    olive: "margin:0 10px 21px;font-size:14px;line-height:1.9;text-align:justify;letter-spacing:.2px;"
+  const layoutConfig: Record<ThemeInfo["layout"], { margin: string; fontSize: number; lineHeight: number; letterSpacing: string }> = {
+    magazine: { margin: "0 20px 20px", fontSize: 14, lineHeight: 1.9, letterSpacing: ".2px" },
+    "red-editorial": { margin: "0 10px 24px", fontSize: 15, lineHeight: 1.85, letterSpacing: ".25px" },
+    graphite: { margin: "0 10px 26px", fontSize: 15, lineHeight: 1.9, letterSpacing: ".3px" },
+    zen: { margin: "0 22px 28px", fontSize: 15, lineHeight: 2, letterSpacing: ".45px" },
+    ticket: { margin: "0 20px 20px", fontSize: 14, lineHeight: 1.9, letterSpacing: ".15px" },
+    olive: { margin: "0 10px 21px", fontSize: 14, lineHeight: 1.9, letterSpacing: ".2px" }
   };
-  return `<p data-wenote-block="paragraph" style="${styles[theme.layout]}color:${escapeAttr(theme.text)};">${inlineMarkdown(content, context).replace(/\n/g, "<br>")}</p>`;
+  const base = layoutConfig[theme.layout];
+  const fontSize = clampFontSize(context.settings.bodyFontSize) ?? base.fontSize;
+  const lineHeight = clampLineHeight(context.settings.bodyLineHeight) ?? base.lineHeight;
+  return `<p data-wenote-block="paragraph" style="margin:${base.margin};font-size:${fontSize}px;line-height:${lineHeight};text-align:justify;letter-spacing:${base.letterSpacing};color:${escapeAttr(theme.text)};">${inlineMarkdown(content, context).replace(/\n/g, "<br>")}</p>`;
 }
 
-function renderList(items: Array<{ text: string; html?: string; checked?: boolean }>, ordered: boolean, context: RenderContext): string {
+function renderList(items: Array<{ text: string; checked?: boolean }>, ordered: boolean, context: RenderContext): string {
   const theme = context.themeInfo;
+  const customFontSize = clampFontSize(context.settings.bodyFontSize);
+  const customLineHeight = clampLineHeight(context.settings.bodyLineHeight);
   const rows = items.map((item, index) => {
     const marker = typeof item.checked === "boolean" ? (item.checked ? "✓" : "") : ordered ? String(index + 1) : "•";
-    const text = item.checked ? `~~${item.text}~~` : item.text;
-    if (theme.layout === "olive") return `<section data-wenote-block="list-item" style="display:flex;align-items:flex-start;margin:0 0 13px;"><span style="width:7px;height:7px;border-radius:50%;background:${index % 2 ? "#ED7B2F" : "#1E1F23"};margin:10px 12px 0 0;flex-shrink:0;">${leafBreak()}</span><p style="font-size:14px;color:${escapeAttr(theme.text)};margin:0;line-height:1.9;flex:1;">${inlineMarkdown(text, context)}</p></section>`;
-    if (theme.layout === "zen") return `<section data-wenote-block="list-item" style="display:flex;align-items:flex-start;padding:${index === 0 ? 0 : 15}px 0 15px;border-bottom:1px solid ${escapeAttr(theme.border)};"><span style="font-size:11px;color:${escapeAttr(theme.accent)};letter-spacing:1px;margin:5px 16px 0 0;">${leaf(ordered ? String(index + 1).padStart(2, "0") : "—")}</span><p style="font-size:15px;color:${escapeAttr(theme.text)};margin:0;line-height:1.9;flex:1;">${inlineMarkdown(text, context)}</p></section>`;
-    if (theme.layout === "ticket") return `<section data-wenote-block="list-item" style="display:flex;align-items:flex-start;padding:12px 0;border-bottom:${index === items.length - 1 ? 0 : "1px dashed #A7F3D0"};"><span leaf="" style="display:inline-block;width:24px;height:24px;line-height:24px;background:#059669;color:#FFFEF8;text-align:center;font-size:11px;font-weight:900;margin-right:10px;flex-shrink:0;">${escapeHtml(marker)}</span><p style="font-size:14px;color:${escapeAttr(theme.text)};margin:0;line-height:1.9;flex:1;">${inlineMarkdown(text, context)}</p></section>`;
-    const markerStyle = theme.layout === "red-editorial" ? `background:#DC2626;color:#FFFFFF;border-radius:50%;` : theme.layout === "magazine" ? `background:#ECFDF5;color:#059669;border-radius:999px;` : `background:#FAFAFA;color:#52525B;border:1px solid #E4E4E7;border-radius:50%;`;
-    return `<section data-wenote-block="list-item" style="display:flex;align-items:flex-start;margin:0 0 12px;"><span leaf="" style="display:inline-block;width:22px;height:22px;line-height:22px;${markerStyle}text-align:center;font-size:11px;font-weight:800;margin-right:10px;flex-shrink:0;">${escapeHtml(marker)}</span><p style="font-size:${theme.layout === "magazine" ? 14 : 15}px;color:${escapeAttr(theme.text)};margin:0;line-height:1.85;flex:1;">${inlineMarkdown(text, context)}</p></section>`;
+    const text = formatListItemText(item.text, Boolean(item.checked));
+    const renderedItem = inlineMarkdown(text, context).replace(/\n/g, "<br>");
+    if (theme.layout === "olive") {
+      const fontSize = customFontSize ?? 14;
+      const lineHeight = customLineHeight ?? 1.9;
+      return `<section data-wenote-block="list-item" style="display:flex;align-items:flex-start;margin:0 0 13px;"><span style="width:7px;height:7px;border-radius:50%;background:${escapeAttr(index % 2 ? theme.accent : theme.deep)};margin:10px 12px 0 0;flex-shrink:0;">${leafBreak()}</span><p style="font-size:${fontSize}px;color:${escapeAttr(theme.text)};margin:0;line-height:${lineHeight};flex:1;">${renderedItem}</p></section>`;
+    }
+    if (theme.layout === "zen") {
+      const fontSize = customFontSize ?? 15;
+      const lineHeight = customLineHeight ?? 1.9;
+      return `<section data-wenote-block="list-item" style="display:flex;align-items:flex-start;padding:${index === 0 ? 0 : 15}px 0 15px;border-bottom:1px solid ${escapeAttr(theme.border)};"><span style="font-size:11px;color:${escapeAttr(theme.accent)};letter-spacing:1px;margin:5px 16px 0 0;">${leaf(ordered ? String(index + 1).padStart(2, "0") : "—")}</span><p style="font-size:${fontSize}px;color:${escapeAttr(theme.text)};margin:0;line-height:${lineHeight};flex:1;">${renderedItem}</p></section>`;
+    }
+    if (theme.layout === "ticket") {
+      const fontSize = customFontSize ?? 14;
+      const lineHeight = customLineHeight ?? 1.9;
+      return `<section data-wenote-block="list-item" style="display:flex;align-items:flex-start;padding:12px 0;border-bottom:${index === items.length - 1 ? 0 : `1px dashed ${escapeAttr(theme.border)}`};"><span leaf="" style="display:inline-block;width:24px;height:24px;line-height:24px;background:${escapeAttr(theme.accent)};color:${escapeAttr(theme.signatureBg)};text-align:center;font-size:11px;font-weight:900;margin-right:10px;flex-shrink:0;">${escapeHtml(marker)}</span><p style="font-size:${fontSize}px;color:${escapeAttr(theme.text)};margin:0;line-height:${lineHeight};flex:1;">${renderedItem}</p></section>`;
+    }
+    const markerStyle = theme.layout === "red-editorial"
+      ? `background:${escapeAttr(theme.accent)};color:#FFFFFF;border-radius:50%;`
+      : theme.layout === "magazine"
+        ? `background:${escapeAttr(theme.light)};color:${escapeAttr(theme.accent)};border-radius:999px;`
+        : `background:${escapeAttr(theme.light)};color:${escapeAttr(theme.accent)};border:1px solid ${escapeAttr(theme.border)};border-radius:50%;`;
+    const fontSize = customFontSize ?? (theme.layout === "magazine" ? 14 : 15);
+    const lineHeight = customLineHeight ?? 1.85;
+    return `<section data-wenote-block="list-item" style="display:flex;align-items:flex-start;margin:0 0 12px;"><span leaf="" style="display:inline-block;width:22px;height:22px;line-height:22px;${markerStyle}text-align:center;font-size:11px;font-weight:800;margin-right:10px;flex-shrink:0;">${escapeHtml(marker)}</span><p style="font-size:${fontSize}px;color:${escapeAttr(theme.text)};margin:0;line-height:${lineHeight};flex:1;">${renderedItem}</p></section>`;
   }).join("");
   if (theme.layout === "ticket") {
-    return `<section data-wenote-block="list" data-wenote-kind="${ordered ? "ordered" : "unordered"}" style="margin:0 20px 26px;padding:4px 16px;background:#FFFEF8;border-left:1px dashed #059669;border-right:1px dashed #059669;">${rows}</section>`;
+    return `<section data-wenote-block="list" data-wenote-kind="${ordered ? "ordered" : "unordered"}" style="margin:0 20px 26px;padding:4px 16px;background:${escapeAttr(theme.signatureBg)};border-left:1px dashed ${escapeAttr(theme.accent)};border-right:1px dashed ${escapeAttr(theme.accent)};">${rows}</section>`;
   }
   if (theme.layout === "zen") {
     return `<section data-wenote-block="list" data-wenote-kind="${ordered ? "ordered" : "unordered"}" style="margin:0 22px 34px;padding:0;border-top:1px solid ${escapeAttr(theme.border)};">${rows}</section>`;
   }
   if (theme.layout === "olive") {
-    return `<section data-wenote-block="list" data-wenote-kind="${ordered ? "ordered" : "unordered"}" style="margin:0 10px 26px;padding:18px 20px;background:#FDFDF8;border:1px solid #BFC1B7;border-radius:6px;">${rows}</section>`;
+    return `<section data-wenote-block="list" data-wenote-kind="${ordered ? "ordered" : "unordered"}" style="margin:0 10px 26px;padding:18px 20px;background:${escapeAttr(theme.signatureBg)};border:1px solid ${escapeAttr(theme.border)};border-radius:6px;">${rows}</section>`;
   }
   return `<section data-wenote-block="list" data-wenote-kind="${ordered ? "ordered" : "unordered"}" style="margin:0 ${theme.layout === "magazine" ? 20 : 10}px 26px;padding:18px 20px;background:${escapeAttr(theme.light)};border-top:1px solid ${escapeAttr(theme.border)};">
   ${rows}
 </section>`;
+}
+
+function formatListItemText(text: string, checked: boolean): string {
+  if (!checked) return text;
+  const [first, ...rest] = text.split("\n");
+  return rest.length ? `~~${first}~~\n${rest.join("\n")}` : `~~${first}~~`;
 }
 
 function renderTable(block: Extract<ParsedBlock, { type: "table" }>, context: RenderContext): string {
@@ -355,36 +396,38 @@ function renderTable(block: Extract<ParsedBlock, { type: "table" }>, context: Re
 
 function renderQuote(text: string, context: RenderContext, prominent = false): string {
   const theme = context.themeInfo;
-  if (theme.layout === "magazine") return `<section data-wenote-block="quote" data-wenote-kind="${prominent ? "prominent" : "normal"}" style="margin:0 20px 26px;padding:18px 20px;background:#F9FAFB;border:1px dashed #D1D5DB;border-radius:10px;"><p style="font-size:14px;font-weight:700;color:#374151;margin:0;line-height:1.9;">${inlineMarkdown(text, context)}</p></section>`;
-  if (theme.layout === "red-editorial") return `<section data-wenote-block="quote" data-wenote-kind="${prominent ? "prominent" : "normal"}" style="margin:0 10px 28px;padding:18px 20px;background:#FEF2F2;border-left:4px solid #DC2626;"><p style="font-size:15px;font-weight:700;color:#1C1917;margin:0;line-height:1.8;">${inlineMarkdown(text, context)}</p></section>`;
-  if (theme.layout === "zen") return `<section data-wenote-block="quote" data-wenote-kind="${prominent ? "prominent" : "normal"}" style="margin:8px 22px 38px;padding:28px 12px;border-top:1px solid #E8E8E8;border-bottom:1px solid #E8E8E8;text-align:center;"><p style="font-family:Georgia,serif;font-size:18px;color:#2B2B2B;margin:0;line-height:2;letter-spacing:.5px;">${inlineMarkdown(text, context)}</p></section>`;
-  if (theme.layout === "ticket") return `<section data-wenote-block="quote" data-wenote-kind="${prominent ? "prominent" : "normal"}" style="margin:0 20px 28px;padding:18px;background:#F0FDF4;border:1px solid #A7F3D0;"><p style="font-size:14px;font-weight:800;color:#1A1A1A;margin:0;line-height:1.9;">${inlineMarkdown(text, context)}</p></section>`;
-  if (theme.layout === "olive") return `<section data-wenote-block="quote" data-wenote-kind="${prominent ? "prominent" : "normal"}" style="margin:0 10px 28px;background:#EEEFE9;border-radius:5px;overflow:hidden;"><p style="margin:0;padding:7px 16px;background:#1E1F23;color:#FFFFFF;font-size:11px;font-weight:700;letter-spacing:1px;">${leaf("编者按")}</p><p style="font-size:14px;color:#4D4F46;margin:0;padding:16px 18px;line-height:1.9;">${inlineMarkdown(text, context)}</p></section>`;
+  const rendered = inlineMarkdown(text, context).replace(/\n/g, "<br>");
+  if (theme.layout === "magazine") return `<section data-wenote-block="quote" data-wenote-kind="${prominent ? "prominent" : "normal"}" style="margin:0 20px 26px;padding:18px 20px;background:#F9FAFB;border:1px dashed ${escapeAttr(theme.border)};border-radius:10px;"><p style="font-size:14px;font-weight:700;color:${escapeAttr(theme.text)};margin:0;line-height:1.9;">${rendered}</p></section>`;
+  if (theme.layout === "red-editorial") return `<section data-wenote-block="quote" data-wenote-kind="${prominent ? "prominent" : "normal"}" style="margin:0 10px 28px;padding:18px 20px;background:${escapeAttr(theme.light)};border-left:4px solid ${escapeAttr(theme.accent)};"><p style="font-size:15px;font-weight:700;color:${escapeAttr(theme.title)};margin:0;line-height:1.8;">${rendered}</p></section>`;
+  if (theme.layout === "zen") return `<section data-wenote-block="quote" data-wenote-kind="${prominent ? "prominent" : "normal"}" style="margin:8px 22px 38px;padding:28px 12px;border-top:1px solid ${escapeAttr(theme.border)};border-bottom:1px solid ${escapeAttr(theme.border)};text-align:center;"><p style="font-family:${escapeAttr(theme.fontFamily)};font-size:18px;color:${escapeAttr(theme.title)};margin:0;line-height:2;letter-spacing:.5px;">${rendered}</p></section>`;
+  if (theme.layout === "ticket") return `<section data-wenote-block="quote" data-wenote-kind="${prominent ? "prominent" : "normal"}" style="margin:0 20px 28px;padding:18px;background:${escapeAttr(theme.light)};border:1px solid ${escapeAttr(theme.border)};"><p style="font-size:14px;font-weight:800;color:${escapeAttr(theme.title)};margin:0;line-height:1.9;">${rendered}</p></section>`;
+  if (theme.layout === "olive") return `<section data-wenote-block="quote" data-wenote-kind="${prominent ? "prominent" : "normal"}" style="margin:0 10px 28px;background:${escapeAttr(theme.light)};border-radius:5px;overflow:hidden;"><p style="margin:0;padding:7px 16px;background:${escapeAttr(theme.deep)};color:#FFFFFF;font-size:11px;font-weight:700;letter-spacing:1px;">${leaf("编者按")}</p><p style="font-size:14px;color:${escapeAttr(theme.text)};margin:0;padding:16px 18px;line-height:1.9;">${rendered}</p></section>`;
   return `<section data-wenote-block="quote" data-wenote-kind="${prominent ? "prominent" : "normal"}" style="border-left:3px solid ${escapeAttr(theme.accent)};padding:16px 0 16px 24px;margin:0 10px 28px;">
-  <p style="font-size:${prominent ? 16 : 15}px;font-weight:${prominent ? 700 : 600};color:${escapeAttr(theme.title)};margin:0;line-height:1.7;letter-spacing:0.5px;">${inlineMarkdown(text, context)}</p>
+  <p style="font-size:${prominent ? 16 : 15}px;font-weight:${prominent ? 700 : 600};color:${escapeAttr(theme.title)};margin:0;line-height:1.7;letter-spacing:0.5px;">${rendered}</p>
 </section>`;
 }
 
 function renderCard(title: string, body: string, context: RenderContext, label: string): string {
   const theme = context.themeInfo;
+  const renderedBody = inlineMarkdown(body || title, context).replace(/\n/g, "<br>");
   if (theme.layout === "ticket") {
-    return `<section data-wenote-block="tip" style="margin:0 12px 26px;padding:16px 18px;background:#FFFEF8;border:2px solid ${escapeAttr(theme.title)};box-shadow:4px 4px 0 ${escapeAttr(theme.border)};"><p style="margin:0 0 7px;font-size:11px;color:${escapeAttr(theme.accent)};font-weight:900;letter-spacing:2px;">${leaf(label)}</p><p style="margin:0;font-size:14px;line-height:1.8;color:${escapeAttr(theme.text)};font-weight:700;">${inlineMarkdown(body || title, context).replace(/\n/g, "<br>")}</p></section>`;
+    return `<section data-wenote-block="tip" style="margin:0 12px 26px;padding:16px 18px;background:${escapeAttr(theme.signatureBg)};border:2px solid ${escapeAttr(theme.title)};box-shadow:4px 4px 0 ${escapeAttr(theme.border)};"><p style="margin:0 0 7px;font-size:11px;color:${escapeAttr(theme.accent)};font-weight:900;letter-spacing:2px;">${leaf(label)}</p><p style="margin:0;font-size:14px;line-height:1.8;color:${escapeAttr(theme.text)};font-weight:700;">${renderedBody}</p></section>`;
   }
   if (theme.layout === "olive") {
-    return `<section data-wenote-block="tip" style="margin:0 10px 26px;padding:15px 18px;background:#EEEFE9;border-left:4px solid ${escapeAttr(theme.accent)};"><p style="margin:0 0 7px;font-size:10px;color:${escapeAttr(theme.accent)};font-weight:800;letter-spacing:2px;">${leaf(label)}</p><p style="margin:0;font-size:14px;line-height:1.8;color:${escapeAttr(theme.text)};font-weight:700;">${inlineMarkdown(body || title, context).replace(/\n/g, "<br>")}</p></section>`;
+    return `<section data-wenote-block="tip" style="margin:0 10px 26px;padding:15px 18px;background:${escapeAttr(theme.light)};border-left:4px solid ${escapeAttr(theme.accent)};"><p style="margin:0 0 7px;font-size:10px;color:${escapeAttr(theme.accent)};font-weight:800;letter-spacing:2px;">${leaf(label)}</p><p style="margin:0;font-size:14px;line-height:1.8;color:${escapeAttr(theme.text)};font-weight:700;">${renderedBody}</p></section>`;
   }
   if (theme.layout === "zen") {
-    return `<section data-wenote-block="tip" style="margin:0 22px 30px;padding:16px 0 16px 20px;border-left:2px solid ${escapeAttr(theme.border)};"><p style="margin:0 0 7px;font-size:10px;color:${escapeAttr(theme.muted)};letter-spacing:3px;">${leaf(label)}</p><p style="margin:0;font-family:${escapeAttr(theme.fontFamily)};font-size:14px;line-height:2;color:${escapeAttr(theme.text)};">${inlineMarkdown(body || title, context).replace(/\n/g, "<br>")}</p></section>`;
+    return `<section data-wenote-block="tip" style="margin:0 22px 30px;padding:16px 0 16px 20px;border-left:2px solid ${escapeAttr(theme.border)};"><p style="margin:0 0 7px;font-size:10px;color:${escapeAttr(theme.muted)};letter-spacing:3px;">${leaf(label)}</p><p style="margin:0;font-family:${escapeAttr(theme.fontFamily)};font-size:14px;line-height:2;color:${escapeAttr(theme.text)};">${renderedBody}</p></section>`;
   }
   return `<section data-wenote-block="tip" style="border-left:3px solid ${escapeAttr(theme.deep)};padding:14px 0 14px 22px;margin:0 10px 24px;">
   <p style="font-size:11px;color:${escapeAttr(theme.muted)};margin:0 0 ${body ? 8 : 0}px;letter-spacing:2px;font-weight:500;">${leaf(label)}</p>
-  <p style="font-size:14px;font-weight:700;color:${escapeAttr(theme.title)};margin:0;line-height:1.8;">${inlineMarkdown(body || title, context).replace(/\n/g, "<br>")}</p>
+  <p style="font-size:14px;font-weight:700;color:${escapeAttr(theme.title)};margin:0;line-height:1.8;">${renderedBody}</p>
 </section>`;
 }
 
 function renderCode(code: string, label: string, context: RenderContext): string {
   const theme = context.themeInfo;
-  const lines = code.split("\n").map((line) => `<p style="margin:0;font-size:13px;line-height:1.65;color:#E5E7EB;font-family:SFMono-Regular,Consolas,Liberation Mono,monospace;word-break:break-word;overflow-wrap:anywhere;">${leaf(line.replace(/^ +/, (spaces) => "　".repeat(spaces.length)))}</p>`).join("");
+  const lines = code.split("\n").map((line) => `<p style="margin:0;font-size:13px;line-height:1.65;color:#E5E7EB;font-family:SFMono-Regular,Consolas,Liberation Mono,monospace;word-break:break-word;overflow-wrap:anywhere;">${leaf(line.replace(/^ +/, (spaces) => "\u00a0".repeat(spaces.length)))}</p>`).join("");
   return `<section data-wenote-block="command" style="margin:18px 16px;background:${escapeAttr(theme.codeBg)};border-radius:18px;overflow:visible;box-sizing:border-box;">
   <section style="padding:10px 14px;border-bottom:1px solid rgba(255,255,255,.12);box-sizing:border-box;">
     <span leaf="" style="font-size:11px;line-height:1;color:${escapeAttr(theme.border)};font-weight:900;letter-spacing:2px;">${escapeHtml(label || "CODE")}</span>
@@ -393,16 +436,22 @@ function renderCode(code: string, label: string, context: RenderContext): string
 </section>`;
 }
 
-function renderImage(block: Extract<ParsedBlock, { type: "image" }>, context: RenderContext): string {
-  const src = context.settings.resolveImageSrc ? context.settings.resolveImageSrc(block.src) : block.src;
-  if (!/^https?:\/\//.test(block.src) && !block.src.startsWith("data:") && !src.startsWith("data:")) {
-    context.warnings.push(`Local image kept as a local reference: ${block.src}`);
+function resolveRenderImageSrc(rawSrc: string, context: RenderContext): string {
+  const safeRaw = safeUrl(rawSrc, true);
+  const src = context.settings.resolveImageSrc ? context.settings.resolveImageSrc(safeRaw) : safeRaw;
+  if (!/^https?:\/\//.test(rawSrc) && !rawSrc.startsWith("data:") && !src.startsWith("data:")) {
+    context.warnings.push(`Local image kept as a local reference: ${rawSrc}`);
   }
+  return src;
+}
+
+function renderImage(block: Extract<ParsedBlock, { type: "image" }>, context: RenderContext): string {
+  const src = resolveRenderImageSrc(block.src, context);
   const isGif = /\.gif(?:[?#].*)?$/i.test(block.src);
   const margin = block.caption ? "0 10px 8px" : "0 10px 28px";
   return `<section data-wenote-block="image" style="border:1px solid ${escapeAttr(context.themeInfo.border)};padding:4px;margin:${margin};">
   <section style="margin:0;overflow:hidden;">
-    <span leaf=""><img src="${escapeAttr(src)}" data-noterelay-source="${escapeAttr(block.src)}" style="max-width:100%;height:auto;display:block;margin:0 auto;"></span>
+    <span leaf=""><img src="${escapeAttr(src)}" alt="${escapeAttr(block.alt)}" data-noterelay-source="${escapeAttr(block.src)}" style="max-width:100%;height:auto;display:block;margin:0 auto;"></span>
   </section>
   ${isGif ? `<p style="margin:8px 0 0;text-align:center;">${leaf("GIF 动图", `display:inline-block;padding:2px 8px;border-radius:999px;background:${context.themeInfo.light};color:${context.themeInfo.accent};font-size:12px;font-weight:800;`)}</p>` : ""}
   </section>
@@ -444,52 +493,52 @@ function renderEndDivider(context: RenderContext): string {
 
 function renderSignature(context: RenderContext): string {
   const theme = context.themeInfo;
-  const author = context.frontmatter.author || context.settings.authorName || "{{作者名}}";
-  const bio = context.frontmatter.bio || context.settings.authorBio || "{{简介}}";
+  const author = replaceArticleVariables(context.frontmatter.author || context.settings.authorName || "{{作者名}}", context);
+  const bio = replaceArticleVariables(context.frontmatter.bio || context.settings.authorBio || "{{简介}}", context);
   const sentence = `我是 ${author}，${bio}${/[。！？.!?]$/.test(bio) ? "" : "。"}`;
   const cta = context.variables["互动引导"] || context.settings.footerCta || DEFAULT_SETTINGS.footerCta;
   if (theme.footerCard) return renderCustomFooterCard(sentence, cta, context);
   if (theme.layout === "magazine") {
     return `<section data-wenote-block="cta" data-wenote-kind="signature" style="padding:0 20px 24px;">
-  <p style="margin:0 0 24px;font-size:14px;line-height:1.9;text-align:justify;color:#374151;">${leaf(replaceArticleVariables(sentence, context))}</p>
-  <section style="background:radial-gradient(circle at center,#F9FAFB 0%,#FFFFFF 100%);border:1px solid #E5E7EB;border-radius:16px;padding:32px 20px;text-align:center;box-shadow:0 4px 12px rgba(0,0,0,.03);">
-    <p style="font-size:13px;font-weight:700;color:#111827;margin:0 0 20px;line-height:1.6;">${inlineMarkdown(cta, context)}</p>
-    ${renderEngagementActions("soft-green")}
-    <p style="font-size:10px;color:#9CA3AF;letter-spacing:1px;margin:0;">${leaf("THANKS FOR READING")}</p>
+  <p style="margin:0 0 24px;font-size:14px;line-height:1.9;text-align:justify;color:${escapeAttr(theme.text)};">${leaf(sentence)}</p>
+  <section style="background:radial-gradient(circle at center,#F9FAFB 0%,#FFFFFF 100%);border:1px solid ${escapeAttr(theme.border)};border-radius:16px;padding:32px 20px;text-align:center;box-shadow:0 4px 12px rgba(0,0,0,.03);">
+    <p style="font-size:13px;font-weight:700;color:${escapeAttr(theme.title)};margin:0 0 20px;line-height:1.6;">${inlineMarkdown(cta, context)}</p>
+    ${renderEngagementActions("soft-green", context)}
+    <p style="font-size:10px;color:${escapeAttr(theme.muted)};letter-spacing:1px;margin:0;">${leaf("THANKS FOR READING")}</p>
   </section>
 </section>`;
   }
   if (theme.layout === "zen") {
     return `<section data-wenote-block="cta" data-wenote-kind="signature" style="padding:0 16px 40px;">
-  <p style="margin:0 0 26px;font-size:15px;line-height:1.9;text-align:justify;color:#525252;">${leaf(replaceArticleVariables(sentence, context))}</p>
-  <p style="margin:0 0 26px;font-size:15px;line-height:1.9;text-align:justify;color:#525252;">${inlineMarkdown(cta, context)}</p>
+  <p style="margin:0 0 26px;font-size:15px;line-height:1.9;text-align:justify;color:${escapeAttr(theme.text)};">${leaf(sentence)}</p>
+  <p style="margin:0 0 26px;font-size:15px;line-height:1.9;text-align:justify;color:${escapeAttr(theme.text)};">${inlineMarkdown(cta, context)}</p>
 </section>`;
   }
   if (theme.layout === "ticket") {
     return `<section data-wenote-block="cta" data-wenote-kind="signature" style="padding:0 0 32px;">
-  <p style="margin:0 20px 24px;font-size:14px;line-height:1.9;color:#555;text-align:justify;">${leaf(replaceArticleVariables(sentence, context))}</p>
-  <section style="background:#FFFEF8;border:2px solid #1A1A1A;box-shadow:4px 4px 0 #1A1A1A;padding:24px 20px;text-align:center;">
-    <p style="font-size:13px;font-weight:700;color:#1A1A1A;margin:0 0 20px;line-height:1.6;">${inlineMarkdown(cta, context)}</p>
-    ${renderEngagementActions("ticket")}
-    <p style="border-top:1px dashed #CCC;padding-top:12px;font-size:10px;color:#999;letter-spacing:2px;margin:0;">${leaf("THANKS FOR READING ✂")}</p>
+  <p style="margin:0 20px 24px;font-size:14px;line-height:1.9;color:${escapeAttr(theme.text)};text-align:justify;">${leaf(sentence)}</p>
+  <section style="background:${escapeAttr(theme.signatureBg)};border:2px solid ${escapeAttr(theme.title)};box-shadow:4px 4px 0 ${escapeAttr(theme.title)};padding:24px 20px;text-align:center;">
+    <p style="font-size:13px;font-weight:700;color:${escapeAttr(theme.title)};margin:0 0 20px;line-height:1.6;">${inlineMarkdown(cta, context)}</p>
+    ${renderEngagementActions("ticket", context)}
+    <p style="border-top:1px dashed ${escapeAttr(theme.border)};padding-top:12px;font-size:10px;color:${escapeAttr(theme.muted)};letter-spacing:2px;margin:0;">${leaf("THANKS FOR READING ✂")}</p>
   </section>
 </section>`;
   }
   if (theme.layout === "olive") {
     const initial = author.includes("{{") ? "名" : Array.from(author)[0] || "名";
     return `<section data-wenote-block="cta" data-wenote-kind="signature" style="padding:0 0 30px;">
-  <p style="margin:24px 0 0;font-size:14px;line-height:1.9;color:#4D4F46;text-align:justify;">${leaf(replaceArticleVariables(sentence, context))}</p>
-  <p style="margin:24px 0;"><span style="display:inline-flex;align-items:center;padding:8px 12px;background:#EEEFE9;border:1px solid #BFC1B7;border-radius:999px;"><span style="width:22px;height:22px;border-radius:50%;background:#1E1F23;color:#FFFFFF;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;margin-right:10px;">${leaf(initial)}</span><span style="font-size:12px;color:#23251D;font-weight:700;">${leaf(`${author} · ${bio}`)}</span></span></p>
-  <section style="background:#FDFDF8;border:1px solid #BFC1B7;border-radius:6px;padding:22px 16px;text-align:center;">
-    <p style="font-size:13px;font-weight:700;color:#23251D;line-height:1.6;margin:0 0 14px;">${inlineMarkdown(cta, context)}</p>
-    ${renderEngagementActions("olive")}
-    <p style="font-size:10px;color:#9EA096;letter-spacing:2px;margin:0;font-weight:500;">${leaf("THANKS FOR READING")}</p>
+  <p style="margin:24px 0 0;font-size:14px;line-height:1.9;color:${escapeAttr(theme.text)};text-align:justify;">${leaf(sentence)}</p>
+  <p style="margin:24px 0;"><span style="display:inline-flex;align-items:center;padding:8px 12px;background:${escapeAttr(theme.light)};border:1px solid ${escapeAttr(theme.border)};border-radius:999px;"><span style="width:22px;height:22px;border-radius:50%;background:${escapeAttr(theme.deep)};color:#FFFFFF;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;margin-right:10px;">${leaf(initial)}</span><span style="font-size:12px;color:${escapeAttr(theme.title)};font-weight:700;">${leaf(`${author} · ${bio}`)}</span></span></p>
+  <section style="background:${escapeAttr(theme.signatureBg)};border:1px solid ${escapeAttr(theme.border)};border-radius:6px;padding:22px 16px;text-align:center;">
+    <p style="font-size:13px;font-weight:700;color:${escapeAttr(theme.title)};line-height:1.6;margin:0 0 14px;">${inlineMarkdown(cta, context)}</p>
+    ${renderEngagementActions("olive", context)}
+    <p style="font-size:10px;color:${escapeAttr(theme.muted)};letter-spacing:2px;margin:0;font-weight:500;">${leaf("THANKS FOR READING")}</p>
   </section>
 </section>`;
   }
-  const wrapperStyle = theme.layout === "graphite" ? "padding:0 10px 24px;" : "padding:0 10px 24px;";
-  const innerStyle = theme.layout === "graphite" ? "border-top:1px solid #E4E4E7;padding-top:28px;" : "";
-  return `<section data-wenote-block="cta" data-wenote-kind="signature" style="${wrapperStyle}"><section style="${innerStyle}"><p style="margin:0 0 16px;font-size:15px;line-height:1.8;color:${escapeAttr(theme.text)};text-align:justify;">${leaf(replaceArticleVariables(sentence, context))}</p><p style="margin:0 0 20px;font-size:15px;line-height:1.8;color:${escapeAttr(theme.text)};text-align:justify;">${inlineMarkdown(cta, context)}</p></section></section>`;
+  const wrapperStyle = "padding:0 10px 24px;";
+  const innerStyle = theme.layout === "graphite" ? `border-top:1px solid ${escapeAttr(theme.border)};padding-top:28px;` : "";
+  return `<section data-wenote-block="cta" data-wenote-kind="signature" style="${wrapperStyle}"><section style="${innerStyle}"><p style="margin:0 0 16px;font-size:15px;line-height:1.8;color:${escapeAttr(theme.text)};text-align:justify;">${leaf(sentence)}</p><p style="margin:0 0 20px;font-size:15px;line-height:1.8;color:${escapeAttr(theme.text)};text-align:justify;">${inlineMarkdown(cta, context)}</p></section></section>`;
 }
 
 function renderCustomFooterCard(sentence: string, cta: string, context: RenderContext): string {
@@ -498,7 +547,7 @@ function renderCustomFooterCard(sentence: string, cta: string, context: RenderCo
   if (!footer) return "";
   const shadow = footer.shadow === "soft" ? "box-shadow:0 4px 14px rgba(15,23,42,.06);" : "";
   return `<section data-wenote-block="cta" data-wenote-kind="signature" style="padding:0 20px 24px;">
-  <p style="margin:0 0 24px;font-size:14px;line-height:1.9;text-align:justify;color:${escapeAttr(theme.text)};">${leaf(replaceArticleVariables(sentence, context))}</p>
+  <p style="margin:0 0 24px;font-size:14px;line-height:1.9;text-align:justify;color:${escapeAttr(theme.text)};">${leaf(sentence)}</p>
   <section style="background:${escapeAttr(footer.background)};border:1px solid ${escapeAttr(footer.borderColor)};border-radius:${footer.borderRadius}px;padding:32px 20px;text-align:center;${shadow}">
     <p style="font-size:13px;font-weight:700;color:${escapeAttr(footer.textColor)};margin:0 0 20px;line-height:1.6;">${inlineMarkdown(cta, context)}</p>
     ${renderEngagementActions("custom", context)}
@@ -507,16 +556,27 @@ function renderCustomFooterCard(sentence: string, cta: string, context: RenderCo
 </section>`;
 }
 
-function renderEngagementActions(variant: "soft-green" | "ticket" | "olive" | "custom", context?: RenderContext): string {
+function renderEngagementActions(variant: "soft-green" | "ticket" | "olive" | "custom", context: RenderContext): string {
+  const theme = context.themeInfo;
   const actions = variant === "ticket" ? [["like", "点赞"], ["view", "在看"], ["star", "星标"]] : variant === "olive" ? [["like", "赞"], ["view", "在看"], ["star", "收藏"]] : [["like", "点赞"], ["view", "在看"], ["share", "转发"]];
   const items = actions.map(([icon, label], index) => {
     const active = index === 2;
     const spacing = index < actions.length - 1 ? "margin-right:24px;" : "";
-    const footer = context?.themeInfo.footerCard;
-    const customBox = footer ? `background:${escapeAttr(active ? footer.activeIconBackground : footer.iconBackground)};border:1px solid ${escapeAttr(active ? context.themeInfo.accent : footer.borderColor)};border-radius:${footer.iconRadius}px;${footer.shadow === "soft" ? "box-shadow:0 2px 4px rgba(15,23,42,.05);" : ""}` : "";
-    const box = variant === "custom" ? customBox : variant === "ticket" ? `background:${active ? "#F0FDF4" : "#FFFFFF"};border:${active ? "2px solid #059669" : "1px solid #1A1A1A"};border-radius:0;` : variant === "olive" ? `background:${active ? "#D4C9B8" : "#EEEFE9"};border:1px solid ${active ? "#B17816" : "#BFC1B7"};border-radius:6px;` : `background:${active ? "#ECFDF5" : "#FFFFFF"};border:1px solid ${active ? "#A7F3D0" : "#F3F4F6"};border-radius:12px;box-shadow:0 2px 4px rgba(0,0,0,.05);`;
-    const color = variant === "custom" && footer && context ? (active ? context.themeInfo.accent : footer.mutedColor) : active ? (variant === "olive" ? "#23251D" : "#059669") : variant === "olive" ? "#4D4F46" : "#4B5563";
-    return `<section style="text-align:center;color:${color};${spacing}"><section style="width:40px;height:40px;display:flex;align-items:center;justify-content:center;margin:0 auto 6px;${box}">${engagementSvg(icon)}</section><span style="font-size:10px;font-weight:600;">${leaf(label)}</span></section>`;
+    const footer = theme.footerCard;
+    const customBox = footer ? `background:${escapeAttr(active ? footer.activeIconBackground : footer.iconBackground)};border:1px solid ${escapeAttr(active ? theme.accent : footer.borderColor)};border-radius:${footer.iconRadius}px;${footer.shadow === "soft" ? "box-shadow:0 2px 4px rgba(15,23,42,.05);" : ""}` : "";
+    const box = variant === "custom"
+      ? customBox
+      : variant === "ticket"
+        ? `background:${escapeAttr(active ? theme.light : "#FFFFFF")};border:${active ? `2px solid ${escapeAttr(theme.accent)}` : `1px solid ${escapeAttr(theme.title)}`};border-radius:0;`
+        : variant === "olive"
+          ? `background:${escapeAttr(active ? theme.border : theme.light)};border:1px solid ${escapeAttr(active ? theme.accent : theme.border)};border-radius:6px;`
+          : `background:${escapeAttr(active ? theme.light : "#FFFFFF")};border:1px solid ${escapeAttr(active ? theme.border : "#F3F4F6")};border-radius:12px;box-shadow:0 2px 4px rgba(0,0,0,.05);`;
+    const color = variant === "custom" && footer
+      ? (active ? theme.accent : footer.mutedColor)
+      : active
+        ? (variant === "olive" ? theme.title : theme.accent)
+        : theme.text;
+    return `<section style="text-align:center;color:${escapeAttr(color)};${spacing}"><section style="width:40px;height:40px;display:flex;align-items:center;justify-content:center;margin:0 auto 6px;${box}">${engagementSvg(icon)}</section><span style="font-size:10px;font-weight:600;">${leaf(label)}</span></section>`;
   }).join("");
   return `<section style="display:flex;justify-content:center;margin-bottom:16px;">${items}</section>`;
 }
@@ -530,39 +590,123 @@ function engagementSvg(icon: string): string {
 
 function inlineMarkdown(input: string, context: RenderContext, options: { onDark?: boolean } = {}): string {
   const theme = context.themeInfo;
-  const variableValues: string[] = [];
-  const protectedInput = input.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (all, key: string) => {
-    const value = context.variables[key.trim()];
-    if (typeof value !== "string") return all;
-    const index = variableValues.push(value) - 1;
-    return `\uE000${index}\uE001`;
-  });
-  let html = escapeHtml(protectedInput);
-  html = html.replace(/\uE000(\d+)\uE001/g, (_all, index: string) => leaf(variableValues[Number(index)] ?? ""));
   const linkColor = options.onDark ? theme.border : theme.accent;
   const strongColor = options.onDark ? "#ffffff" : theme.title;
-  html = html.replace(/!\[([^\]]*)]\(([^)]+)\)/g, (_all, alt: string, url: string) => `<img src="${escapeAttr(safeUrl(unescapeHtml(url)))}" alt="${escapeAttr(unescapeHtml(alt))}" style="max-width:100%;height:auto;border-radius:12px;vertical-align:middle;box-sizing:border-box;" />`);
-  html = html.replace(/\[([^\]]+)]\(([^)]+)\)/g, (_all, label: string, url: string) => `<a href="${escapeAttr(safeUrl(unescapeHtml(url)))}" target="_blank" style="color:${escapeAttr(linkColor)};text-decoration:none;border-bottom:1px solid ${escapeAttr(theme.border)};word-break:break-word;overflow-wrap:anywhere;">${leaf(unescapeHtml(label))}</a>`);
-  html = html.replace(/(^|[\s>])((?:https?:\/\/)[^\s<]+)/g, (_all, prefix: string, url: string) => `${prefix}<a href="${escapeAttr(safeUrl(unescapeHtml(url)))}" target="_blank" style="color:${escapeAttr(linkColor)};text-decoration:none;border-bottom:1px solid ${escapeAttr(theme.border)};word-break:break-word;overflow-wrap:anywhere;">${leaf(unescapeHtml(url))}</a>`);
-  html = html.replace(/`([^`]+)`/g, (_all, code: string) => `<span style="background:${escapeAttr(theme.highlight)};color:${escapeAttr(theme.title)};padding:2px 6px;border-radius:4px;font-family:'SF Mono',Consolas,Monaco,monospace;font-size:14px;">${leaf(unescapeHtml(code))}</span>`);
-  html = html.replace(/\+\+([^+]+)\+\+/g, (_all, value: string) => `<span style="${escapeAttr(theme.underlineCss)}color:${escapeAttr(strongColor)};">${leaf(unescapeHtml(value))}</span>`);
-  html = html.replace(/&lt;u&gt;([\s\S]+?)&lt;\/u&gt;/g, (_all, value: string) => `<span style="${escapeAttr(theme.underlineCss)}color:${escapeAttr(strongColor)};">${leaf(unescapeHtml(value))}</span>`);
-  html = html.replace(/==([^=]+)==/g, (_all, value: string) => `<span style="background:${escapeAttr(theme.highlight)};color:${escapeAttr(theme.title)};padding:2px 7px;border-radius:3px;font-weight:700;font-size:14px;">${leaf(unescapeHtml(value))}</span>`);
-  html = html.replace(/\*\*([^*]+)\*\*/g, (_all, value: string) => `<strong style="color:${escapeAttr(strongColor)};">${leaf(unescapeHtml(value))}</strong>`);
-  html = html.replace(/__([^_]+)__/g, (_all, value: string) => `<strong style="color:${escapeAttr(strongColor)};">${leaf(unescapeHtml(value))}</strong>`);
-  html = html.replace(/~~([^~]+)~~/g, (_all, value: string) => `<del style="color:${escapeAttr(theme.muted)};text-decoration:line-through;">${leaf(unescapeHtml(value))}</del>`);
-  html = html.replace(/\*([^*]+)\*/g, (_all, value: string) => `<em style="font-style:normal;color:${escapeAttr(options.onDark ? theme.border : theme.muted)};">${leaf(unescapeHtml(value))}</em>`);
-  html = html.replace(/_([^_]+)_/g, (_all, value: string) => `<em style="font-style:normal;color:${escapeAttr(options.onDark ? theme.border : theme.muted)};">${leaf(unescapeHtml(value))}</em>`);
-  return wrapLeafText(html);
+  const placeholders: string[] = [];
+  const protectedInput = input.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (all, key: string) => {
+    const cleanKey = key.trim();
+    const hasValue = Object.hasOwn(context.variables, cleanKey) && Boolean(context.variables[cleanKey]);
+    const resolved = hasValue ? context.variables[cleanKey] : all;
+    const index = placeholders.push(resolved) - 1;
+    return `\uE000${index}\uE001`;
+  });
+
+  const restoreRawPlaceholders = (value: string): string =>
+    value.replace(/\uE000(\d+)\uE001/g, (_all, index: string) => placeholders[Number(index)] ?? "");
+
+  const renderTextWithExtensions = (rawText: string): string => {
+    const pattern = /\+\+([^+\n]+)\+\+|<u>([\s\S]+?)<\/u>|==([^=\n]+)==/g;
+    let output = "";
+    let lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = pattern.exec(rawText)) !== null) {
+      if (match.index > lastIndex) {
+        output += wrapPlainLeaves(restoreRawPlaceholders(rawText.slice(lastIndex, match.index)));
+      }
+      if (match[1] !== undefined || match[2] !== undefined) {
+        const inner = restoreRawPlaceholders(match[1] ?? match[2] ?? "");
+        output += `<span style="${escapeAttr(theme.underlineCss)}color:${escapeAttr(strongColor)};">${leaf(inner)}</span>`;
+      } else if (match[3] !== undefined) {
+        const inner = restoreRawPlaceholders(match[3]);
+        output += `<span style="background:${escapeAttr(theme.highlight)};color:${escapeAttr(theme.title)};padding:2px 7px;border-radius:3px;font-weight:700;font-size:14px;">${leaf(inner)}</span>`;
+      }
+      lastIndex = pattern.lastIndex;
+    }
+    if (lastIndex < rawText.length) {
+      output += wrapPlainLeaves(restoreRawPlaceholders(rawText.slice(lastIndex)));
+    }
+    return output;
+  };
+
+  const parsed = inlineMd.parseInline(protectedInput, {}) as MdInlineToken[];
+  const tokens = parsed[0]?.children ?? [];
+  let html = "";
+
+  for (const token of tokens) {
+    switch (token.type) {
+      case "text":
+        html += renderTextWithExtensions(token.content);
+        break;
+      case "code_inline":
+        html += `<span style="background:${escapeAttr(theme.highlight)};color:${escapeAttr(theme.title)};padding:2px 6px;border-radius:4px;font-family:'SF Mono',Consolas,Monaco,monospace;font-size:14px;">${leaf(restoreRawPlaceholders(token.content))}</span>`;
+        break;
+      case "softbreak":
+        html += "\n";
+        break;
+      case "hardbreak":
+        html += "<br>";
+        break;
+      case "strong_open":
+        html += `<strong style="color:${escapeAttr(strongColor)};">`;
+        break;
+      case "strong_close":
+        html += "</strong>";
+        break;
+      case "em_open":
+        html += `<em style="font-style:normal;color:${escapeAttr(options.onDark ? theme.border : theme.muted)};">`;
+        break;
+      case "em_close":
+        html += "</em>";
+        break;
+      case "s_open":
+        html += `<del style="color:${escapeAttr(theme.muted)};text-decoration:line-through;">`;
+        break;
+      case "s_close":
+        html += "</del>";
+        break;
+      case "link_open": {
+        const rawHref = restoreRawPlaceholders(token.attrGet?.("href") ?? attrGetInline(token, "href") ?? "");
+        html += `<a href="${escapeAttr(safeUrl(rawHref))}" target="_blank" style="color:${escapeAttr(linkColor)};text-decoration:none;border-bottom:1px solid ${escapeAttr(theme.border)};word-break:break-word;overflow-wrap:anywhere;">`;
+        break;
+      }
+      case "link_close":
+        html += "</a>";
+        break;
+      case "image": {
+        const rawSrc = restoreRawPlaceholders(token.attrGet?.("src") ?? attrGetInline(token, "src") ?? "");
+        const resolvedSrc = resolveRenderImageSrc(rawSrc, context);
+        const alt = restoreRawPlaceholders(token.content || attrGetInline(token, "alt") || "");
+        html += `<img src="${escapeAttr(resolvedSrc)}" alt="${escapeAttr(alt)}" data-noterelay-source="${escapeAttr(rawSrc)}" style="max-width:100%;height:auto;border-radius:12px;vertical-align:middle;box-sizing:border-box;" />`;
+        break;
+      }
+      default:
+        if (token.content) html += wrapPlainLeaves(restoreRawPlaceholders(token.content));
+        break;
+    }
+  }
+
+  return html;
+}
+
+function attrGetInline(token: MdInlineToken, name: string): string | undefined {
+  return token.attrs?.find(([key]) => key === name)?.[1];
+}
+
+function wrapPlainLeaves(text: string): string {
+  return text.replace(/([^\s]+)/g, (segment) => leaf(segment));
 }
 
 function buildArticleVariables(context: RenderContext): Record<string, string> {
-  const custom = parseArticleVariables(context.settings.articleVariables);
-  const author = context.frontmatter.author || context.settings.authorName || custom["作者名"] || custom.author || "{{作者名}}";
-  const bio = context.frontmatter.bio || context.settings.authorBio || custom["简介"] || custom.bio || "{{简介}}";
+  const variables = Object.create(null) as Record<string, string>;
+  const custom = {
+    ...(context.settings.articleVariablesMap ?? {}),
+    ...parseArticleVariables(context.settings.articleVariables)
+  };
+  const author = context.frontmatter.author || context.settings.authorName || custom["作者名"] || custom.author || "";
+  const bio = context.frontmatter.bio || context.settings.authorBio || custom["简介"] || custom.bio || "";
   const title = context.frontmatter.title || custom["标题"] || custom.title || "";
   const subtitle = context.frontmatter.subtitle || custom["副标题"] || custom.subtitle || "";
-  const variables: Record<string, string> = {
+  const builtins: Record<string, string> = {
     "作者名": author,
     "作者": author,
     author,
@@ -577,14 +721,19 @@ function buildArticleVariables(context: RenderContext): Record<string, string> {
     "主题名": context.themeInfo.label,
     theme: context.themeInfo.label
   };
-  Object.entries(custom).forEach(([key, value]) => {
-    if (value) variables[key] = value;
-  });
+  for (const [key, value] of Object.entries(builtins)) {
+    const trimmed = value.trim();
+    if (trimmed) variables[key] = trimmed;
+  }
+  for (const [key, value] of Object.entries(custom)) {
+    const trimmed = value?.trim();
+    if (trimmed) variables[key] = trimmed;
+  }
   return variables;
 }
 
 function parseArticleVariables(raw: string | undefined): Record<string, string> {
-  const variables: Record<string, string> = {};
+  const variables = Object.create(null) as Record<string, string>;
   if (!raw) return variables;
   raw.split(/\r?\n/).forEach((line) => {
     const trimmed = line.trim();
@@ -600,38 +749,33 @@ function parseArticleVariables(raw: string | undefined): Record<string, string> 
 
 function replaceArticleVariables(text: string, context: RenderContext): string {
   if (!text || !text.includes("{{")) return text;
-  return text.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (all, key: string) => context.variables[key.trim()] ?? all);
+  return text.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (all, key: string) => {
+    const cleanKey = key.trim();
+    return Object.hasOwn(context.variables, cleanKey) && context.variables[cleanKey]
+      ? context.variables[cleanKey]
+      : all;
+  });
 }
 
 function variableOrPlaceholder(context: RenderContext, key: string): string {
-  const value = context.variables[key];
+  const value = Object.hasOwn(context.variables, key) ? context.variables[key] : undefined;
   return value?.trim() ? value : `{{${key}}}`;
 }
 
 function underlineKeywordIfPlain(text: string): string {
-  if (/\*\*|==|\+\+|<u>|`|\[.+]\(.+\)/.test(text)) return text;
-  const clean = text.replace(/https?:\/\/\S+/g, "").trim();
-  const match = clean.match(/[\u4e00-\u9fa5A-Za-z0-9][\u4e00-\u9fa5A-Za-z0-9\s·-]{3,14}/);
-  const phrase = match?.[0]?.trim();
-  if (!phrase || phrase.length < 4) return text;
-  const index = text.indexOf(phrase);
-  if (index < 0) return text;
-  return `${text.slice(0, index)}++${phrase}++${text.slice(index + phrase.length)}`;
-}
-
-function wrapLeafText(html: string): string {
-  const parts = html.split(/(<[^>]+>)/g);
-  let leafDepth = 0;
-  return parts.map((part) => {
-    if (!part) return part;
-    if (part.startsWith("<")) {
-      if (/^<span\b[^>]*\sleaf(?:\s*=\s*(?:""|''|[^\s>]+))?/i.test(part) && !/\/>$/.test(part)) leafDepth += 1;
-      if (/^<\/span>/i.test(part) && leafDepth > 0) leafDepth -= 1;
-      return part;
-    }
-    if (leafDepth > 0) return part;
-    return part.replace(/([^\s]+)/g, (_all, text: string) => leaf(unescapeHtml(text)));
-  }).join("");
+  if (/\*\*|__|==|\+\+|<u>|`|~~|\[.+]\(.+\)|(?<!\*)\*[^*\s][^*]*\*(?!\*)/.test(text)) return text;
+  const masked = text
+    .replace(/https?:\/\/\S+/g, (segment) => " ".repeat(segment.length))
+    .replace(/\{\{[^{}]*\}\}/g, (segment) => " ".repeat(segment.length));
+  const match = masked.match(/[\u4e00-\u9fa5A-Za-z0-9][\u4e00-\u9fa5A-Za-z0-9\s·-]{3,14}/);
+  if (!match || match.index === undefined) return text;
+  const rawMatch = match[0];
+  const leadingSpaces = rawMatch.length - rawMatch.trimStart().length;
+  const phrase = rawMatch.trim();
+  if (phrase.length < 4) return text;
+  const start = match.index + leadingSpaces;
+  const end = start + phrase.length;
+  return `${text.slice(0, start)}++${phrase}++${text.slice(end)}`;
 }
 
 function leaf(text: string, style = ""): string {
@@ -671,22 +815,42 @@ function labelForCallout(kind: string): string {
   return labels[kind] || kind.toUpperCase();
 }
 
-function safeUrl(url: string): string {
+function safeUrl(url: string, allowImageData = false): string {
   const trimmed = url.trim();
-  return /^javascript:/i.test(trimmed) ? "#" : trimmed;
+  const cleaned = Array.from(trimmed).filter((ch) => {
+    const code = ch.charCodeAt(0);
+    return code > 32 && code !== 127 && !/\s/.test(ch);
+  }).join("");
+  if (!cleaned) return "#";
+  if (/^(?:https?:|mailto:|tel:)/i.test(cleaned)) return trimmed;
+  if (allowImageData && /^data:image\/(?:png|jpe?g|gif|webp);base64,/i.test(cleaned)) return trimmed;
+  if (/^(?:#|\/(?!\/)|\.\/|\.\.\/)/.test(cleaned)) return trimmed;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(cleaned)) return "#";
+  return trimmed;
+}
+
+function clampFontSize(value: number | undefined): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
+  return Math.max(14, Math.min(18, value));
+}
+
+function clampLineHeight(value: number | undefined): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
+  return Math.max(1.5, Math.min(2.2, value));
+}
+
+function hexToRgba(hex: string, alpha: number): string {
+  const match = hex.trim().match(/^#([0-9a-fA-F]{6})$/);
+  if (!match) return hex;
+  const value = match[1];
+  const r = Number.parseInt(value.slice(0, 2), 16);
+  const g = Number.parseInt(value.slice(2, 4), 16);
+  const b = Number.parseInt(value.slice(4, 6), 16);
+  return `rgba(${r},${g},${b},${alpha})`;
 }
 
 function numberAttr(value: number): number {
   return Math.max(320, Math.min(900, Math.round(value || 695)));
-}
-
-function unescapeHtml(input: string): string {
-  return input
-    .replace(/&quot;/g, "\"")
-    .replace(/&#39;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&amp;/g, "&");
 }
 
 function escapeHtml(input: string): string {

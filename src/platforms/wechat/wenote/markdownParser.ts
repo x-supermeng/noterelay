@@ -1,6 +1,6 @@
-import type { Frontmatter, ParsedBlock } from "./types";
-
 import MarkdownIt from "markdown-it";
+import { transformOutsideCode } from "../../../core/markdown";
+import type { Frontmatter, ParsedBlock } from "./types";
 
 export interface ParsedMarkdown {
   frontmatter: Frontmatter;
@@ -26,9 +26,23 @@ const md = new MarkdownIt({
   breaks: false
 });
 
+const CALLOUT_ATTR_KEYS = new Set([
+  "title",
+  "subtitle",
+  "kicker",
+  "number",
+  "step",
+  "command",
+  "label",
+  "src",
+  "alt",
+  "caption"
+]);
+
 export function parseMarkdown(input: string): ParsedMarkdown {
-  const { frontmatter, body } = extractFrontmatter(preprocessMarkdown(input.replace(/\r\n?/g, "\n")));
-  const normalizedBody = normalizeObsidianSyntax(body);
+  const { frontmatter, body } = extractFrontmatter(input.replace(/\r\n?/g, "\n"));
+  const preprocessed = preprocessMarkdown(body);
+  const normalizedBody = normalizeObsidianSyntax(preprocessed);
   const tokens = md.parse(normalizedBody, {}) as MdToken[];
   return { frontmatter, blocks: tokensToBlocks(tokens) };
 }
@@ -45,8 +59,7 @@ function tokensToBlocks(tokens: MdToken[]): ParsedBlock[] {
       blocks.push({
         type: "heading",
         level: Number(token.tag.replace("h", "")) || 2,
-        text: inlineToken?.content?.trim() || "",
-        html: renderInline(inlineToken?.content || "")
+        text: inlineToken?.content?.trim() || ""
       });
       index += 3;
       continue;
@@ -58,7 +71,7 @@ function tokensToBlocks(tokens: MdToken[]): ParsedBlock[] {
       if (image) {
         blocks.push(image);
       } else if (inlineToken?.content?.trim()) {
-        blocks.push({ type: "paragraph", text: inlineToken.content.trim(), html: renderInline(inlineToken.content) });
+        blocks.push({ type: "paragraph", text: inlineToken.content.trim() });
       }
       index = skipUntil(tokens, index, "paragraph_close") + 1;
       continue;
@@ -108,37 +121,61 @@ function tokensToBlocks(tokens: MdToken[]): ParsedBlock[] {
 }
 
 function parseList(tokens: MdToken[], ordered: boolean): ParsedBlock {
-  const items: Array<{ text: string; html?: string; checked?: boolean }> = [];
-  let depth = 0;
-  let currentText: string[] = [];
-  let currentHtml: string[] = [];
+  const items: Array<{ text: string; checked?: boolean }> = [];
+  let itemDepth = 0;
+  let currentLines: string[] = [];
+  const listStack: Array<{ ordered: boolean; count: number }> = [];
 
   const flush = (): void => {
-    const text = currentText.join(" ").replace(/\s+/g, " ").trim();
-    const html = currentHtml.join("<br>").trim();
-    if (!text && !html) return;
-    const task = text.match(/^\[([ xX])]\s+(.+)$/);
+    const text = currentLines.join("\n").trim();
+    currentLines = [];
+    if (!text) return;
+    const task = text.match(/^\[([ xX])]\s+([\s\S]+)$/);
     items.push(task
-      ? { text: task[2].trim(), html: stripTaskMarker(html), checked: task[1].toLowerCase() === "x" }
-      : { text, html });
-    currentText = [];
-    currentHtml = [];
+      ? { text: task[2].trim(), checked: task[1].toLowerCase() === "x" }
+      : { text });
   };
 
   for (const token of tokens) {
+    if (token.type === "bullet_list_open" || token.type === "ordered_list_open") {
+      listStack.push({ ordered: token.type === "ordered_list_open", count: 0 });
+      continue;
+    }
+    if (token.type === "bullet_list_close" || token.type === "ordered_list_close") {
+      listStack.pop();
+      continue;
+    }
     if (token.type === "list_item_open") {
-      if (depth === 0) flush();
-      depth++;
+      if (itemDepth === 0) flush();
+      const topList = listStack[listStack.length - 1];
+      if (topList) topList.count += 1;
+      itemDepth++;
       continue;
     }
     if (token.type === "list_item_close") {
-      depth--;
-      if (depth === 0) flush();
+      itemDepth--;
+      if (itemDepth === 0) flush();
       continue;
     }
-    if (depth > 0 && token.type === "inline") {
-      currentText.push(token.content);
-      currentHtml.push(renderInline(token.content));
+    if (itemDepth > 0 && token.type === "inline") {
+      const clean = token.content.replace(/\s+/g, " ").trim();
+      if (!clean) continue;
+      if (listStack.length > 1) {
+        const topList = listStack[listStack.length - 1];
+        const indent = "\u00a0\u00a0".repeat(listStack.length - 1);
+        const subMarker = topList?.ordered ? `${topList.count}. ` : "• ";
+        currentLines.push(`${indent}${subMarker}${clean}`);
+      } else {
+        currentLines.push(clean);
+      }
+      continue;
+    }
+    if (itemDepth > 0 && (token.type === "fence" || token.type === "code_block")) {
+      const codeLines = token.content.replace(/\n$/, "").split("\n");
+      for (const codeLine of codeLines) {
+        const trimmed = codeLine.trimEnd();
+        if (trimmed) currentLines.push(wrapInlineCodeLiteral(trimmed));
+      }
     }
   }
 
@@ -146,41 +183,58 @@ function parseList(tokens: MdToken[], ordered: boolean): ParsedBlock {
   return { type: "list", ordered, items };
 }
 
+function wrapInlineCodeLiteral(value: string): string {
+  const runs: string[] = value.match(/`+/g) ?? [];
+  const maxRun = runs.reduce((max, run) => Math.max(max, run.length), 0);
+  const ticks = "`".repeat(maxRun + 1);
+  const pad = value.startsWith("`") || value.endsWith("`") ? " " : "";
+  return `${ticks}${pad}${value}${pad}${ticks}`;
+}
+
 function parseQuoteOrCallout(tokens: MdToken[]): ParsedBlock {
-  const lines = tokens
-    .filter((token) => token.type === "inline")
-    .flatMap((token) => token.content.split("\n").map((line) => line.trim()))
-    .filter(Boolean);
+  const lines: string[] = [];
+  for (const token of tokens) {
+    if (token.type === "inline") {
+      for (const line of token.content.split("\n")) {
+        const trimmed = line.trim();
+        if (trimmed) lines.push(trimmed);
+      }
+    } else if (token.type === "fence" || token.type === "code_block") {
+      for (const line of token.content.replace(/\n$/, "").split("\n")) {
+        if (line.trim()) lines.push(wrapInlineCodeLiteral(line.trimEnd()));
+      }
+    }
+  }
   const first = lines[0] ?? "";
   const callout = first.match(/^\[!([\w-]+)]\s*([+-])?\s*(.*)$/);
   if (!callout) {
-    return { type: "quote", text: lines.join("\n"), html: lines.map(renderInline).join("<br>") };
+    return { type: "quote", text: lines.join("\n") };
   }
 
   const kind = callout[1].toLowerCase();
   const title = callout[3]?.trim() || undefined;
   const attrs: Record<string, string> = {};
   const bodyLines: string[] = [];
+  let parsingAttrs = true;
   for (const line of lines.slice(1)) {
-    const attr = line.match(/^([A-Za-z0-9_-]+):\s*(.+)$/);
-    if (attr) {
-      attrs[attr[1]] = stripQuotes(attr[2].trim());
+    const attr = parsingAttrs ? line.match(/^([A-Za-z0-9_-]+):\s*(.+)$/) : null;
+    const key = attr?.[1]?.toLowerCase();
+    if (attr && key && CALLOUT_ATTR_KEYS.has(key)) {
+      attrs[key] = stripQuotes(attr[2].trim());
     } else {
+      parsingAttrs = false;
       bodyLines.push(line);
     }
   }
-  return { type: "callout", kind, title, attrs, body: bodyLines.join("\n").trim(), bodyHtml: bodyLines.map(renderInline).join("<br>") };
+  return { type: "callout", kind, title, attrs, body: bodyLines.join("\n").trim() };
 }
 
 function parseTable(tokens: MdToken[]): ParsedBlock {
   const headers: string[] = [];
-  const headerHtml: string[] = [];
   const rows: string[][] = [];
-  const rowsHtml: string[][] = [];
   let inHead = false;
   let inBody = false;
   let currentRow: string[] = [];
-  let currentRowHtml: string[] = [];
 
   for (const token of tokens) {
     if (token.type === "thead_open") inHead = true;
@@ -189,24 +243,20 @@ function parseTable(tokens: MdToken[]): ParsedBlock {
     if (token.type === "tbody_close") inBody = false;
     if (token.type === "tr_open") {
       currentRow = [];
-      currentRowHtml = [];
     }
     if (token.type === "inline") {
       if (inHead) {
         headers.push(token.content);
-        headerHtml.push(renderInline(token.content));
       } else if (inBody) {
         currentRow.push(token.content);
-        currentRowHtml.push(renderInline(token.content));
       }
     }
     if (token.type === "tr_close" && currentRow.length) {
       rows.push(currentRow);
-      rowsHtml.push(currentRowHtml);
     }
   }
 
-  return { type: "table", headers, rows, headerHtml, rowsHtml };
+  return { type: "table", headers, rows };
 }
 
 function singleImageFromInline(token: MdToken | undefined): ParsedBlock | undefined {
@@ -217,21 +267,16 @@ function singleImageFromInline(token: MdToken | undefined): ParsedBlock | undefi
   const image = images[0];
   const nonImageText = meaningful.filter((child) => child.type !== "image").map((child) => child.content).join(" ").trim();
   if (meaningful.length > 1 && !nonImageText) return undefined;
-  if (meaningful.length > 1 && nonImageText && !token?.content.includes(image.attrGet?.("src") || "")) return undefined;
+  const src = image.attrGet?.("src") || attrGet(image, "src") || "";
+  let decodedSrc = src;
+  try { decodedSrc = decodeURIComponent(src); } catch { /* Keep encoded src as fallback. */ }
+  if (meaningful.length > 1 && nonImageText && !token?.content.includes(src) && !token?.content.includes(decodedSrc)) return undefined;
   return {
     type: "image",
-    src: image.attrGet?.("src") || attrGet(image, "src") || "",
+    src,
     alt: image.content || attrGet(image, "alt") || "image",
     caption: nonImageText || undefined
   };
-}
-
-function renderInline(content: string): string {
-  return md.renderInline(content);
-}
-
-function stripTaskMarker(html: string): string {
-  return html.replace(/^\[[ xX]\]\s+/, "");
 }
 
 function skipUntil(tokens: MdToken[], start: number, closeType: string): number {
@@ -260,20 +305,24 @@ function attrGet(token: MdToken, name: string): string | undefined {
 }
 
 function preprocessMarkdown(input: string): string {
-  return input
-    .replace(/^[ ]{0,3}(\*[ ]*\*[ ]*\*[* ]*)[ \t]*$/gm, "***")
-    .replace(/^[ ]{0,3}(-[ ]*-[ ]*-[- ]*)[ \t]*$/gm, "---")
-    .replace(/^[ ]{0,3}(_[ ]*_[ ]*_[_ ]*)[ \t]*$/gm, "___")
-    .replace(/\*\*[ \t]+\*\*/g, " ")
-    .replace(/\*{4,}/g, "");
+  return transformOutsideCode(input, (segment) =>
+    segment
+      .replace(/^[ ]{0,3}(\*[ ]*\*[ ]*\*[* ]*)[ \t]*$/gm, "***")
+      .replace(/^[ ]{0,3}(-[ ]*-[ ]*-[- ]*)[ \t]*$/gm, "---")
+      .replace(/^[ ]{0,3}(_[ ]*_[ ]*_[_ ]*)[ \t]*$/gm, "___")
+      .replace(/\*\*[ \t]+\*\*/g, " ")
+      .replace(/\*{4,}/g, "")
+  );
 }
 
 function normalizeObsidianSyntax(input: string): string {
-  return input
-    .replace(/!\[\[([^|\]]+)\|([^\]]+)\]\]/g, (_all, src: string, alt: string) => `![${alt.trim()}](${markdownImageDestination(src)})`)
-    .replace(/!\[\[([^\]]+)\]\]/g, (_all, src: string) => `![${src.trim()}](${markdownImageDestination(src)})`)
-    .replace(/\[\[([^|\]]+)\|([^\]]+)\]\]/g, (_all, _target: string, label: string) => label.trim())
-    .replace(/\[\[([^\]]+)\]\]/g, (_all, label: string) => label.trim());
+  return transformOutsideCode(input, (segment) =>
+    segment
+      .replace(/!\[\[([^|\]]+)\|([^\]]+)\]\]/g, (_all, src: string, alt: string) => `![${alt.trim()}](${markdownImageDestination(src)})`)
+      .replace(/!\[\[([^\]]+)\]\]/g, (_all, src: string) => `![${src.trim()}](${markdownImageDestination(src)})`)
+      .replace(/\[\[([^|\]]+)\|([^\]]+)\]\]/g, (_all, _target: string, label: string) => label.trim())
+      .replace(/\[\[([^\]]+)\]\]/g, (_all, label: string) => label.trim())
+  );
 }
 
 function markdownImageDestination(src: string): string {
@@ -283,18 +332,17 @@ function markdownImageDestination(src: string): string {
 }
 
 function extractFrontmatter(input: string): { frontmatter: Frontmatter; body: string } {
-  if (!input.startsWith("---\n")) return { frontmatter: {}, body: input };
-  const end = input.indexOf("\n---", 4);
-  if (end === -1) return { frontmatter: {}, body: input };
+  const match = input.match(/^---[ \t]*\n([\s\S]*?\n)?---[ \t]*(?:\n|$)/);
+  if (!match) return { frontmatter: {}, body: input };
 
-  const raw = input.slice(4, end).split("\n");
   const frontmatter: Frontmatter = {};
-  for (const line of raw) {
-    const match = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
-    if (!match) continue;
-    frontmatter[match[1]] = stripQuotes(match[2].trim());
+  const rawContent = match[1] ?? "";
+  for (const line of rawContent.split("\n")) {
+    const entry = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
+    if (!entry) continue;
+    frontmatter[entry[1]] = stripQuotes(entry[2].trim());
   }
-  return { frontmatter, body: input.slice(end + 5).replace(/^\n/, "") };
+  return { frontmatter, body: input.slice(match[0].length).replace(/^\n/, "") };
 }
 
 function stripQuotes(value: string): string {

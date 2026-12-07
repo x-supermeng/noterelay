@@ -44,7 +44,7 @@ async function inlineLocalImages(html: string, context: RenderContext): Promise<
   setSanitizedHtml(host, html);
   for (const image of Array.from(host.querySelectorAll<HTMLImageElement>("img"))) {
     const source = image.dataset.noterelaySource;
-    if (!source || /^(?:https?:|data:)/i.test(source)) {
+    if (!source || /^(?:https?:|data:|blob:|app:)/i.test(source)) {
       image.removeAttribute("data-noterelay-source");
       continue;
     }
@@ -59,10 +59,9 @@ async function inlineLocalImages(html: string, context: RenderContext): Promise<
 function renderWenote(context: RenderContext): RenderResult {
   const customTheme = findCustomWechatTheme(context.settings, context.theme.id);
   const theme = customTheme ? baseThemeId(customTheme.baseLayout) : resolveWenoteTheme(context.theme.id);
-  const articleVariables = serializeAccountVariables(context);
+  const articleVariablesMap = buildAccountVariablesMap(context);
   return renderWechatHtml(context.note.source, {
     defaultTheme: theme,
-    lastPreviewTheme: theme,
     themeOverride: theme,
     themeInfoOverride: customTheme ? customWechatThemeInfo(customTheme) : undefined,
     bodyFontSize: customTheme?.typography.baseFontSize,
@@ -71,31 +70,35 @@ function renderWenote(context: RenderContext): RenderResult {
     contentWidth: context.theme.tokens.contentWidth,
     authorName: context.account?.name ?? "",
     authorBio: context.account?.signature ?? "",
-    articleVariables,
-    autoSignature: true,
+    articleVariables: "",
+    articleVariablesMap,
+    autoSignature: Boolean(context.account),
     autoKeywordUnderline: true,
-    customCss: "",
-    useCustomCss: false,
     safeMode: true,
     resolveImageSrc: context.resolveImageSrc
   });
 }
 
-function serializeAccountVariables(context: RenderContext): string {
+function buildAccountVariablesMap(context: RenderContext): Record<string, string> {
   const account = context.account;
-  const entries: Array<[string, string | undefined]> = [
+  const map: Record<string, string> = {};
+  for (const [key, value] of Object.entries(account?.variables ?? {})) {
+    const trimmed = value?.trim();
+    if (trimmed) map[key] = trimmed;
+  }
+  const aliases: Array<[string, string | undefined]> = [
     ["账号名称", account?.name],
     ["accountName", account?.name],
     ["作者名", account?.name],
     ["账号介绍", account?.signature],
     ["accountBio", account?.signature],
-    ["简介", account?.signature],
-    ...Object.entries(account?.variables ?? {})
+    ["简介", account?.signature]
   ];
-  return entries
-    .filter((entry): entry is [string, string] => Boolean(entry[1]?.trim()))
-    .map(([key, value]) => `${key}=${value}`)
-    .join("\n");
+  for (const [key, value] of aliases) {
+    const trimmed = value?.trim();
+    if (trimmed) map[key] = trimmed;
+  }
+  return map;
 }
 
 function resolveWenoteTheme(themeId: string): BuiltInTheme {

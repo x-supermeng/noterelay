@@ -43,7 +43,8 @@ export class ToutiaoAdapter implements PlatformAdapter {
 }
 
 function renderToutiaoArticle(context: RenderContext): ToutiaoRenderResult {
-  const source = replaceAccountVariables(context.note.markdown, context.account);
+  const extraVars = { 标题: context.note.title, 主题名: context.theme.name };
+  const source = replaceAccountVariables(context.note.markdown, context.account, extraVars);
   const host = createSanitizedHost(markdown.render(source), "article");
   host.className = "tt-article";
   normalizeTaskLists(host);
@@ -61,29 +62,40 @@ function renderToutiaoArticle(context: RenderContext): ToutiaoRenderResult {
   if (context.account?.signature.trim()) {
     const signature = createEl("p");
     signature.className = "tt-signature";
-    signature.textContent = context.account.signature.trim();
+    signature.textContent = replaceAccountVariables(context.account.signature.trim(), context.account, extraVars);
     host.appendChild(signature);
   }
 
   applyToutiaoStyles(host, context);
-  const plainText = htmlToPlainText(host);
+  const plainText = toutiaoHtmlToPlainText(host);
   return { html: host.outerHTML, plainText, hasLocalImages };
 }
 
 function normalizeTaskLists(host: HTMLElement): void {
   for (const list of Array.from(host.querySelectorAll<HTMLUListElement>("ul"))) {
     const items = Array.from(list.children).filter((child): child is HTMLLIElement => child.instanceOf(HTMLLIElement));
-    if (!items.length) continue;
-    const taskItems = items.map((item) => normalizeTaskMarker(item));
-    if (!taskItems.every(Boolean)) continue;
+    if (!items.length || !items.every(isTaskListItem)) continue;
     const fragment = createFragment();
     for (const item of items) {
+      normalizeTaskMarker(item);
       const paragraph = createEl("p");
       while (item.firstChild) paragraph.appendChild(item.firstChild);
       fragment.appendChild(paragraph);
     }
     list.replaceWith(fragment);
   }
+}
+
+function isTaskListItem(item: HTMLLIElement): boolean {
+  const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+  let node = walker.nextNode();
+  while (node) {
+    const text = node.textContent ?? "";
+    if (/^\s*\[([ xX])\]\s*/.test(text)) return true;
+    if (text.trim()) return false;
+    node = walker.nextNode();
+  }
+  return false;
 }
 
 function normalizeTaskMarker(item: HTMLLIElement): boolean {
@@ -156,7 +168,7 @@ async function inlineLocalImages(html: string, context: RenderContext): Promise<
   const host = createSanitizedHost(html);
   for (const image of Array.from(host.querySelectorAll<HTMLImageElement>("img"))) {
     const source = image.dataset.noterelaySource ?? image.getAttribute("src") ?? "";
-    if (!source || /^(?:https?:|data:)/i.test(source)) {
+    if (!source || /^(?:https?:|data:|blob:|app:)/i.test(source)) {
       image.removeAttribute("data-noterelay-source");
       continue;
     }
@@ -168,8 +180,15 @@ async function inlineLocalImages(html: string, context: RenderContext): Promise<
   return host.innerHTML;
 }
 
-function htmlToPlainText(host: HTMLElement): string {
+export function toutiaoHtmlToPlainText(host: HTMLElement): string {
   const clone = host.cloneNode(true) as HTMLElement;
+  clone.querySelectorAll("br").forEach((br) => br.replaceWith("\n"));
+  clone.querySelectorAll("tr").forEach((row) => {
+    const cells = Array.from(row.querySelectorAll("th,td"));
+    cells.forEach((cell, index) => {
+      if (index < cells.length - 1) cell.append(" | ");
+    });
+  });
   clone.querySelectorAll("h1,h2,h3,h4,h5,h6,p,blockquote,li,pre,tr").forEach((node) => node.append("\n"));
   return (clone.textContent ?? "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }

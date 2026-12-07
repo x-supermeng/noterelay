@@ -19,7 +19,6 @@ export interface ThemeInfo {
   layout: "magazine" | "red-editorial" | "graphite" | "zen" | "ticket" | "olive";
   fontFamily: string;
   footerCard?: WechatFooterCardStyle;
-  css: string;
 }
 
 export const THEMES: ThemeInfo[] = [
@@ -39,8 +38,7 @@ export const THEMES: ThemeInfo[] = [
     underlineCss: "border-bottom:2px solid #A7F3D0;font-weight:600;",
     maxWidth: 677,
     layout: "magazine",
-    fontFamily: "-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif",
-    css: ""
+    fontFamily: "-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif"
   },
   {
     id: "red-white",
@@ -58,8 +56,7 @@ export const THEMES: ThemeInfo[] = [
     underlineCss: "border-bottom:2px solid #FECACA;font-weight:600;",
     maxWidth: 677,
     layout: "red-editorial",
-    fontFamily: "-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif",
-    css: ""
+    fontFamily: "-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif"
   },
   {
     id: "graphite-minimal",
@@ -77,8 +74,7 @@ export const THEMES: ThemeInfo[] = [
     underlineCss: "border-bottom:2px solid #52525B;font-weight:600;",
     maxWidth: 677,
     layout: "graphite",
-    fontFamily: "-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif",
-    css: ""
+    fontFamily: "-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif"
   },
   {
     id: "zen-whitespace",
@@ -96,8 +92,7 @@ export const THEMES: ThemeInfo[] = [
     underlineCss: "border-bottom:1.5px solid #B5C8BC;font-weight:500;",
     maxWidth: 677,
     layout: "zen",
-    fontFamily: "'Songti SC','Noto Serif SC',Georgia,'Times New Roman',serif",
-    css: ""
+    fontFamily: "'Songti SC','Noto Serif SC',Georgia,'Times New Roman',serif"
   },
   {
     id: "moyu-ticket",
@@ -115,8 +110,7 @@ export const THEMES: ThemeInfo[] = [
     underlineCss: "border-bottom:2px solid #A7F3D0;font-weight:600;",
     maxWidth: 677,
     layout: "ticket",
-    fontFamily: "-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif",
-    css: ""
+    fontFamily: "-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif"
   },
   {
     id: "olive-journal",
@@ -134,8 +128,7 @@ export const THEMES: ThemeInfo[] = [
     underlineCss: "border-bottom:2px solid #ED7B2F;font-weight:600;",
     maxWidth: 677,
     layout: "olive",
-    fontFamily: "-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif",
-    css: ""
+    fontFamily: "-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif"
   }
 ];
 
@@ -147,8 +140,4 @@ export function getThemeInfo(theme: BuiltInTheme | undefined): ThemeInfo {
   const fallback = THEMES[0];
   if (!fallback) throw new Error("公众号主题列表不能为空");
   return THEMES.find((item) => item.id === theme) ?? fallback;
-}
-
-export function getThemeCss(_theme: BuiltInTheme | undefined): string {
-  return "";
 }

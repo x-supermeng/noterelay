@@ -1,3 +1,5 @@
+import { createSanitizedHost } from "../../../core/dom";
+
 export interface WeChatCompatOptions {
   safeMode?: boolean;
   stripInternalAttrs?: boolean;
@@ -126,10 +128,9 @@ function forceTextInheritance(root: HTMLElement, containerStyle: string): void {
   const fontSize = pickStyleValue(containerStyle, "font-size");
   const color = pickStyleValue(containerStyle, "color");
   root.querySelectorAll<HTMLElement>("p, li, h1, h2, h3, h4, h5, h6, blockquote, td, th").forEach((element) => {
-    if (element.closest("pre, code") && element.tagName === "SPAN") return;
     if (fontFamily && !element.style.fontFamily) element.style.setProperty("font-family", fontFamily);
     if (lineHeight && !element.style.lineHeight) element.style.setProperty("line-height", lineHeight);
-    if (fontSize && !element.style.fontSize && ["P", "LI", "BLOCKQUOTE", "SPAN", "TD", "TH"].includes(element.tagName)) {
+    if (fontSize && !element.style.fontSize && ["P", "LI", "BLOCKQUOTE", "TD", "TH"].includes(element.tagName)) {
       element.style.setProperty("font-size", fontSize);
     }
     if (color && !element.style.color) element.style.setProperty("color", color);
@@ -137,8 +138,12 @@ function forceTextInheritance(root: HTMLElement, containerStyle: string): void {
 }
 
 function keepCjkPunctuationTogether(root: HTMLElement): void {
-  root.querySelectorAll<HTMLElement>("strong, b, em, span, a, code").forEach((element) => {
+  root.querySelectorAll<HTMLElement>("strong, b, em, span").forEach((element) => {
     if (element.getAttribute("data-wenote-block") === "list-marker") return;
+    if (element.tagName === "SPAN") {
+      if (!element.hasAttribute("leaf")) return;
+      if (element.style.background || element.style.backgroundColor || element.style.border || element.style.borderBottom) return;
+    }
     const next = element.nextSibling;
     if (!next || next.nodeType !== Node.TEXT_NODE) return;
     const text = next.textContent || "";
@@ -157,4 +162,3 @@ function pickStyleValue(style: string, property: string): string {
   const match = style.match(new RegExp(`${property}\\s*:\\s*([^;]+)`, "i"));
   return match?.[1]?.trim() || "";
 }
-import { createSanitizedHost } from "../../../core/dom";

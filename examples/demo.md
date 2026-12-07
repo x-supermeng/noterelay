@@ -2,9 +2,9 @@
 title: NoteRelay 示例
 ---
 
-# 一篇笔记，三个平台
+# 一篇笔记，四个平台
 
-这是一段用于检查 **公众号、小红书与 X** 输出的正文。
+这是一段用于检查 **公众号、头条号、小红书与 X** 输出的正文。
 
 ## 为什么使用复制工作流
 
@@ -19,8 +19,9 @@ title: NoteRelay 示例
 | 平台 | 输出形式 | 最后一步 |
 | --- | --- | --- |
 | 公众号 | 富文本 HTML | 粘贴到编辑器 |
-| 小红书 | 3:4 PNG | 粘贴图片 |
-| X | 纯文本 | 继续编辑 |
+| 头条号 | ProseMirror 富文本 | 粘贴到编辑器 |
+| 小红书 | 3:4 PNG / ZIP | 粘贴或上传图片 |
+| X | 富文本与纯文本 | 继续编辑并原生传图 |
 
 ```ts
 const longValue = "https://example.com/a/very/long/path/that/must/not/overflow";
