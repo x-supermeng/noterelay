@@ -2,6 +2,14 @@
 
 All notable changes to NoteRelay are documented in this file.
 
+## [0.1.11] - 2026-12-07
+
+### Fixed
+
+- NoteRelay settings now appear in Obsidian's settings search on 1.13.0 and later. Selecting a result opens the matching control. The settings page remains available on older supported versions.
+
+[0.1.11]: https://github.com/x-supermeng/noterelay/compare/0.1.10...0.1.11
+
 ## [0.1.10] - 2026-12-07
 
 ### Added
