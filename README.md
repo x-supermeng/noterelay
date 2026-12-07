@@ -3,7 +3,7 @@
 [简体中文说明](README.zh-CN.md)
 
 ![Obsidian](https://img.shields.io/badge/Obsidian-Desktop-7C3AED?logo=obsidian&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.1.9-blue)
+![Version](https://img.shields.io/badge/version-0.1.10-blue)
 ![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-green)
 
 NoteRelay is an Obsidian desktop plugin for Markdown creators. It turns the active note into platform-specific previews and clipboard content for WeChat Official Accounts, Toutiao, Xiaohongshu, and X. It does not sign in to social platforms, store publishing credentials, or publish content automatically.
@@ -189,11 +189,11 @@ The generated `main.js` file is not committed to the repository. When a maintain
 - `manifest.json`
 - `styles.css`
 
-For example, to release `0.1.9`:
+For example, to release `0.1.10`:
 
 ```bash
-git tag 0.1.9
-git push origin 0.1.9
+git tag 0.1.10
+git push origin 0.1.10
 ```
 
 ## Project structure

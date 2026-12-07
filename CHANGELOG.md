@@ -2,6 +2,26 @@
 
 All notable changes to NoteRelay are documented in this file.
 
+## [0.1.10] - 2026-12-07
+
+### Added
+
+- Added an option to include or omit the leading H1 when copying an X long-form article, and expanded media detection for the upload checklist.
+- Made Xiaohongshu export quality configurable for PNG and ZIP exports.
+
+### Changed
+
+- Preserve the current Xiaohongshu page and preview scroll position when refreshing the same note.
+- Compress local Xiaohongshu background images before saving, and keep per-image adjustments with a note when it is renamed.
+- Validate saved settings on load, reduce repeated saves during editing, and confirm deletions of accounts and custom WeChat themes.
+
+### Fixed
+
+- Keep code blocks, inline code, and links intact when processing Markdown, including local image paths that contain spaces.
+- Improve WeChat inline image and caption rendering, and preserve code line breaks and table columns in Toutiao's plain-text clipboard output.
+
+[0.1.10]: https://github.com/x-supermeng/noterelay/compare/0.1.9...0.1.10
+
 ## [0.1.9] - 2026-12-07
 
 ### Added
